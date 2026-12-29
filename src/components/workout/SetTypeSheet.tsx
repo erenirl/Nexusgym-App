@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { HelpCircle, X } from 'lucide-react-native';
 import { SetType } from '@/types';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { BottomSheetModal } from '@/components/ui/BottomSheetModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { InfoDialogModal } from '@/components/ui/InfoDialogModal';
@@ -42,7 +43,15 @@ export function SetTypeSheet({
   onClose,
 }: SetTypeSheetProps) {
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const [helpType, setHelpType] = useState<SetType | null>(null);
+
+  const helpMap: Record<SetType, { title: string; body: string }> = {
+    W: { title: t.setType.warmup, body: t.setType.warmupHelp },
+    N: { title: t.setType.normal, body: t.setType.normalHelp },
+    F: { title: t.setType.failure, body: t.setType.failureHelp },
+    D: { title: t.setType.drop, body: t.setType.dropHelp },
+  };
 
   const rows: {
     type: SetType;
@@ -51,15 +60,15 @@ export function SetTypeSheet({
     badgeBg: string;
     badgeColor: string;
   }[] = [
-    { type: 'W', badge: 'W', label: 'Warm Up Set', badgeBg: colors.warmupBg, badgeColor: colors.warmupText },
-    { type: 'N', badge: '1', label: 'Normal Set', badgeBg: colors.secondarySurface, badgeColor: colors.textPrimary },
-    { type: 'F', badge: 'F', label: 'Failure Set', badgeBg: colors.failureBg, badgeColor: colors.failureText },
-    { type: 'D', badge: 'D', label: 'Drop Set', badgeBg: colors.dropBg, badgeColor: colors.dropText },
+    { type: 'W', badge: 'W', label: t.setType.warmup, badgeBg: colors.warmupBg, badgeColor: colors.warmupText },
+    { type: 'N', badge: '1', label: t.setType.normal, badgeBg: colors.secondarySurface, badgeColor: colors.textPrimary },
+    { type: 'F', badge: 'F', label: t.setType.failure, badgeBg: colors.failureBg, badgeColor: colors.failureText },
+    { type: 'D', badge: 'D', label: t.setType.drop, badgeBg: colors.dropBg, badgeColor: colors.dropText },
   ];
 
   return (
     <>
-      <BottomSheetModal visible={visible} title="Select Set Type" onClose={onClose}>
+      <BottomSheetModal visible={visible} title={t.setType.title} onClose={onClose}>
         <View
           style={[
             styles.group,
@@ -123,15 +132,16 @@ export function SetTypeSheet({
             <View style={[styles.badge, { backgroundColor: colors.dangerSoft }]}>
               <X size={15} color={colors.danger} strokeWidth={2.8} />
             </View>
-            <Text style={[styles.rowLabel, { color: colors.danger }]}>Remove Set</Text>
+            <Text style={[styles.rowLabel, { color: colors.danger }]}>{t.setType.remove}</Text>
           </AnimatedPressable>
         </View>
       </BottomSheetModal>
 
       <InfoDialogModal
         visible={Boolean(helpType)}
-        title={helpType ? SET_HELP[helpType].title : ''}
-        message={helpType ? SET_HELP[helpType].body : ''}
+        title={helpType ? helpMap[helpType].title : ''}
+        message={helpType ? helpMap[helpType].body : ''}
+        buttonLabel={t.common.ok}
         onClose={() => setHelpType(null)}
       />
     </>

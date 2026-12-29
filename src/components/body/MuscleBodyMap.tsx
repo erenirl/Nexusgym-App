@@ -7,6 +7,7 @@ import { bodyBack } from 'react-native-body-highlighter/dist/assets/bodyBack';
 import { SvgMaleWrapper } from 'react-native-body-highlighter/dist/components/SvgMaleWrapper';
 import { MuscleGroup, MuscleRecoveryInfo } from '@/types';
 import { useTheme } from '@/theme/ThemeContext';
+import { getRecoveryBand } from '@/utils/calculations';
 
 export interface MuscleBodyMapProps {
   mode: 'target' | 'recovery';
@@ -58,10 +59,6 @@ const SIZE_CONFIG = {
   hero: { scale: 0.68, gap: 14 },
 };
 
-/**
- * Pure presentational anatomical SVG renderer for Web (ZERO onPress handlers on SVG Path
- * so WebShape.js:74 never logs responder prop warnings).
- */
 function StaticBodyWeb({
   side,
   scale,
@@ -124,7 +121,7 @@ function StaticBodyWeb({
   );
 }
 
-export function MuscleBodyMap({
+export const MuscleBodyMap = React.memo(function MuscleBodyMap({
   mode,
   size = 'card',
   primaryMuscles = [],
@@ -165,13 +162,8 @@ export function MuscleBodyMap({
       if (recoveryMap) {
         (Object.keys(MUSCLE_TO_SLUGS) as MuscleGroup[]).forEach((muscle) => {
           const info = recoveryMap[muscle];
-          const intensity = !info
-            ? 1
-            : info.recoveryPct < 55
-            ? 3
-            : info.recoveryPct < 80
-            ? 2
-            : 1;
+          const band = info ? getRecoveryBand(info.recoveryPct) : 'fresh';
+          const intensity = band === 'fatigued' ? 3 : band === 'recovering' ? 2 : 1;
           const isSelected = selectedMuscle === muscle;
           MUSCLE_TO_SLUGS[muscle].forEach((slug) => {
             items.push({
@@ -275,7 +267,7 @@ export function MuscleBodyMap({
       />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {

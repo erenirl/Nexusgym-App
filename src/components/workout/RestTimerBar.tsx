@@ -10,6 +10,7 @@ import Animated, {
 import { Timer } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import { SPRING_SHEET } from '@/theme/motion';
 import { formatTimerClock } from '@/utils/formatters';
@@ -18,6 +19,7 @@ import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 
 export function RestTimerBar() {
   const { colors, isDark } = useTheme();
+  const { t } = useTranslation();
   const restTimer = useAppStore((s) => s.restTimer);
   const adjustRestTimer = useAppStore((s) => s.adjustRestTimer);
   const stopRestTimer = useAppStore((s) => s.stopRestTimer);
@@ -96,7 +98,7 @@ export function RestTimerBar() {
               {formatTimerClock(remaining)}
             </Text>
             <Text style={[styles.sub, { color: colors.textSecondary }]} numberOfLines={1}>
-              Rest · {restTimer.exerciseName}
+              {t.restTimer.label} · {restTimer.exerciseName}
             </Text>
           </View>
         </View>
@@ -128,7 +130,7 @@ export function RestTimerBar() {
             onPress={stopRestTimer}
             style={[styles.pill, { backgroundColor: colors.accent }]}
           >
-            <Text style={[styles.pillText, { color: '#FFFFFF' }]}>Skip</Text>
+            <Text style={[styles.pillText, { color: '#FFFFFF' }]}>{t.common.skip}</Text>
           </AnimatedPressable>
         </View>
       </View>

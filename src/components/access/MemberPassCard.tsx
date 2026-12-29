@@ -5,6 +5,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { ShieldCheck } from 'lucide-react-native';
 import { UserProfile } from '@/types';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import { accessAdapter, PASS_ROTATION_SECONDS } from '@/services/accessAdapter';
 import { buildQrMatrix } from '@/utils/qrMatrix';
@@ -13,22 +14,68 @@ interface MemberPassCardProps {
   user: UserProfile;
 }
 
-export function MemberPassCard({ user }: MemberPassCardProps) {
+const QrCountdownFooter = React.memo(function QrCountdownFooter({
+  memberId,
+  onWindowChange,
+}: {
+  memberId: string;
+  onWindowChange: (windowIdx: number, token: string) => void;
+}) {
   const { colors } = useTheme();
-  const [nowMs, setNowMs] = useState(Date.now());
-
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  const pass = useMemo(
-    () => accessAdapter.generateRotatingPassToken(user.memberId, nowMs),
-    [user.memberId, nowMs]
+  const { t, fmt } = useTranslation();
+  const [secondsRemaining, setSecondsRemaining] = useState(
+    () => accessAdapter.generateRotatingPassToken(memberId).secondsRemaining
   );
 
-  const qrMatrix = useMemo(() => buildQrMatrix(pass.token, 25), [pass.token]);
-  const pct = (pass.secondsRemaining / PASS_ROTATION_SECONDS) * 100;
+  useEffect(() => {
+    let lastWin = accessAdapter.generateRotatingPassToken(memberId).windowIndex;
+    const tick = () => {
+      const next = accessAdapter.generateRotatingPassToken(memberId);
+      setSecondsRemaining(next.secondsRemaining);
+      if (next.windowIndex !== lastWin) {
+        lastWin = next.windowIndex;
+        onWindowChange(next.windowIndex, next.token);
+      }
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [memberId, onWindowChange]);
+
+  const pct = (secondsRemaining / PASS_ROTATION_SECONDS) * 100;
+
+  return (
+    <View style={styles.countdownWrap}>
+      <View style={styles.timerRow}>
+        <ShieldCheck size={13} color={colors.success} />
+        <Text style={[styles.timerLabel, TYPOGRAPHY.tabularNums, { color: colors.passSubtext }]}>
+          {fmt(t.access.rotatesIn, { s: secondsRemaining })}
+        </Text>
+      </View>
+      <View style={styles.progressTrack}>
+        <View
+          style={[
+            styles.progressFill,
+            { width: `${pct}%`, backgroundColor: colors.accent },
+          ]}
+        />
+      </View>
+    </View>
+  );
+});
+
+export function MemberPassCard({ user }: MemberPassCardProps) {
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  const [passToken, setPassToken] = useState(
+    () => accessAdapter.generateRotatingPassToken(user.memberId).token
+  );
+
+  const handleWindowChange = React.useCallback((_win: number, token: string) => {
+    setPassToken(token);
+  }, []);
+
+  const qrMatrix = useMemo(() => buildQrMatrix(passToken), [passToken]);
   const qrSize = 164;
   const cell = qrSize / qrMatrix.length;
 
@@ -39,7 +86,6 @@ export function MemberPassCard({ user }: MemberPassCardProps) {
       end={{ x: 1, y: 1 }}
       style={[styles.card, { borderColor: 'rgba(255,255,255,0.14)' }]}
     >
-      {/* Header row */}
       <View style={styles.header}>
         <View style={styles.brandRow}>
           <Svg width={22} height={22} viewBox="0 0 24 24" pointerEvents="none">
@@ -61,11 +107,10 @@ export function MemberPassCard({ user }: MemberPassCardProps) {
         </View>
         <View style={[styles.statusPill, { backgroundColor: 'rgba(48,209,88,0.22)' }]}>
           <View style={[styles.statusDot, { backgroundColor: colors.success }]} />
-          <Text style={[styles.statusText, { color: colors.success }]}>ACTIVE</Text>
+          <Text style={[styles.statusText, { color: colors.success }]}>{t.access.active}</Text>
         </View>
       </View>
 
-      {/* Live Rotating QR Code */}
       <View style={styles.qrFrameWrap}>
         <View style={styles.qrBox}>
           <Svg width={qrSize} height={qrSize} viewBox={`0 0 ${qrSize} ${qrSize}`} pointerEvents="none">
@@ -77,8 +122,8 @@ export function MemberPassCard({ user }: MemberPassCardProps) {
                     key={`${r}_${c}`}
                     x={c * cell}
                     y={r * cell}
-                    width={cell + 0.3}
-                    height={cell + 0.3}
+                    width={cell + 0.25}
+                    height={cell + 0.25}
                     fill="#111827"
                   />
                 ) : null
@@ -86,36 +131,22 @@ export function MemberPassCard({ user }: MemberPassCardProps) {
             )}
           </Svg>
         </View>
-        <View style={styles.timerRow}>
-          <ShieldCheck size={13} color={colors.success} />
-          <Text style={[styles.timerLabel, TYPOGRAPHY.tabularNums, { color: colors.passSubtext }]}>
-            Rotating QR refreshes in {pass.secondsRemaining}s
-          </Text>
-        </View>
-        <View style={styles.progressTrack}>
-          <View
-            style={[
-              styles.progressFill,
-              { width: `${pct}%`, backgroundColor: colors.accent },
-            ]}
-          />
-        </View>
+        <QrCountdownFooter memberId={user.memberId} onWindowChange={handleWindowChange} />
       </View>
 
-      {/* Member Info Footer */}
       <View style={styles.footer}>
         <View>
-          <Text style={[styles.metaLabel, { color: colors.passSubtext }]}>MEMBER</Text>
+          <Text style={[styles.metaLabel, { color: colors.passSubtext }]}>{t.access.member}</Text>
           <Text style={[styles.memberName, { color: colors.passText }]}>{user.name}</Text>
         </View>
         <View style={styles.rightMeta}>
-          <Text style={[styles.metaLabel, { color: colors.passSubtext }]}>ID</Text>
+          <Text style={[styles.metaLabel, { color: colors.passSubtext }]}>{t.access.id}</Text>
           <Text style={[styles.memberId, TYPOGRAPHY.tabularNums, { color: colors.passText }]}>
             {user.memberId}
           </Text>
         </View>
         <View style={styles.rightMeta}>
-          <Text style={[styles.metaLabel, { color: colors.passSubtext }]}>VALID THRU</Text>
+          <Text style={[styles.metaLabel, { color: colors.passSubtext }]}>{t.access.validThru}</Text>
           <Text style={[styles.memberId, TYPOGRAPHY.tabularNums, { color: colors.passText }]}>
             {user.membershipExpiry}
           </Text>
@@ -137,25 +168,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     elevation: 6,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  brandName: {
-    fontSize: 15,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-  },
-  tierText: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandName: { fontSize: 15, fontWeight: '800', letterSpacing: 1.4 },
+  tierText: { fontSize: 11, fontWeight: '500' },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -164,34 +180,13 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: RADII.full,
   },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-  },
-  qrFrameWrap: {
-    alignItems: 'center',
-    gap: 10,
-  },
-  qrBox: {
-    backgroundColor: '#FFFFFF',
-    padding: 12,
-    borderRadius: 18,
-  },
-  timerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  timerLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8 },
+  qrFrameWrap: { alignItems: 'center', gap: 10 },
+  qrBox: { backgroundColor: '#FFFFFF', padding: 12, borderRadius: 18 },
+  countdownWrap: { width: '100%', alignItems: 'center', gap: 8 },
+  timerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  timerLabel: { fontSize: 12, fontWeight: '500' },
   progressTrack: {
     width: '72%',
     height: 4,
@@ -199,10 +194,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.16)',
     overflow: 'hidden',
   },
-  progressFill: {
-    height: '100%',
-    borderRadius: 2,
-  },
+  progressFill: { height: '100%', borderRadius: 2 },
   footer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -211,21 +203,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(255,255,255,0.14)',
   },
-  rightMeta: {
-    alignItems: 'flex-end',
-  },
-  metaLabel: {
-    fontSize: 9,
-    fontWeight: '600',
-    letterSpacing: 1,
-    marginBottom: 2,
-  },
-  memberName: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  memberId: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
+  rightMeta: { alignItems: 'flex-end' },
+  metaLabel: { fontSize: 9, fontWeight: '600', letterSpacing: 1, marginBottom: 2 },
+  memberName: { fontSize: 15, fontWeight: '700' },
+  memberId: { fontSize: 13, fontWeight: '600' },
 });

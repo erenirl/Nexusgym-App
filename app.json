@@ -8,13 +8,15 @@
     "scheme": "nexusgym",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
+      "bundleIdentifier": "com.nexusgym.app",
       "supportsTablet": false,
       "infoPlist": {
         "NSCameraUsageDescription": "Allow Nexusgym to scan gym turnstile QR codes."
       }
     },
     "android": {
+      "package": "com.nexusgym.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

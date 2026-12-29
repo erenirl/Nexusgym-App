@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CheckCircle2, QrCode, Smartphone, Wifi } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import { MemberPassCard } from '@/components/access/MemberPassCard';
 import { NfcScanModal } from '@/components/access/NfcScanModal';
@@ -13,6 +14,7 @@ import { formatRelativeDay, formatTime } from '@/utils/formatters';
 
 export default function AccessPassScreen() {
   const { colors } = useTheme();
+  const { t, language, fmt } = useTranslation();
   const user = useAppStore((s) => s.user);
   const checkIns = useAppStore((s) => s.checkIns);
   const hasActiveWorkout = useAppStore((s) => Boolean(s.activeWorkout));
@@ -21,11 +23,19 @@ export default function AccessPassScreen() {
   const [nfcOpen, setNfcOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+    };
+  }, []);
 
   const handleGranted = (method: 'NFC' | 'QR', gateName: string) => {
     logCheckIn(method, gateName);
-    setBanner(`Unlocked ${gateName} via ${method}`);
-    setTimeout(() => setBanner(null), 3500);
+    setBanner(fmt(t.access.unlockedBanner, { gate: gateName, method }));
+    if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+    bannerTimerRef.current = setTimeout(() => setBanner(null), 3500);
   };
 
   return (
@@ -38,9 +48,9 @@ export default function AccessPassScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>Gym Pass</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t.access.title}</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            Tap NFC or scan turnstile QR
+            {t.access.subtitle}
           </Text>
         </View>
 
@@ -65,7 +75,7 @@ export default function AccessPassScreen() {
             style={[styles.entryBtn, { backgroundColor: colors.accent }]}
           >
             <Wifi size={20} color="#FFFFFF" style={{ transform: [{ rotate: '90deg' }] }} />
-            <Text style={styles.entryBtnPrimaryText}>Tap NFC to Enter</Text>
+            <Text style={styles.entryBtnPrimaryText}>{t.access.tapNfc}</Text>
           </Pressable>
 
           <Pressable
@@ -77,7 +87,7 @@ export default function AccessPassScreen() {
           >
             <QrCode size={20} color={colors.textPrimary} />
             <Text style={[styles.entryBtnSecText, { color: colors.textPrimary }]}>
-              Scan Turnstile QR
+              {t.access.scanQr}
             </Text>
           </Pressable>
         </View>
@@ -85,9 +95,9 @@ export default function AccessPassScreen() {
         {/* Check-In History */}
         <GlassCard style={styles.historyCard}>
           <View style={styles.histHeader}>
-            <Text style={[styles.histTitle, { color: colors.textPrimary }]}>Check-In History</Text>
+            <Text style={[styles.histTitle, { color: colors.textPrimary }]}>{t.access.history}</Text>
             <Text style={[styles.histCount, TYPOGRAPHY.tabularNums, { color: colors.textSecondary }]}>
-              {checkIns.length} entries
+              {fmt(t.access.entries, { n: checkIns.length })}
             </Text>
           </View>
 
@@ -114,7 +124,7 @@ export default function AccessPassScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={[styles.ciGate, { color: colors.textPrimary }]}>{ci.gateName}</Text>
                 <Text style={[styles.ciTime, TYPOGRAPHY.tabularNums, { color: colors.textSecondary }]}>
-                  {formatRelativeDay(ci.timestamp)} · {formatTime(ci.timestamp)}
+                  {formatRelativeDay(ci.timestamp, language)} · {formatTime(ci.timestamp)}
                 </Text>
               </View>
               <View style={[styles.methodBadge, { backgroundColor: colors.tertiarySurface }]}>

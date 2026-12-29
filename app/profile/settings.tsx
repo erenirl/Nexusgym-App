@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -9,10 +9,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, LogOut, RotateCcw } from 'lucide-react-native';
+import { ArrowLeft, ChevronRight, LogOut, RotateCcw } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/ThemeContext';
-import { ThemeMode, WeightUnit } from '@/types';
+import { useTranslation } from '@/i18n';
+import { AppLanguage, ThemeMode, WeightUnit } from '@/types';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -21,6 +22,7 @@ import { hapticSelection, hapticSuccess } from '@/utils/haptics';
 export default function SettingsScreen() {
   const router = useRouter();
   const { colors, themeMode, setThemeMode } = useTheme();
+  const { t, language } = useTranslation();
   const user = useAppStore((s) => s.user);
   const settings = useAppStore((s) => s.settings);
   const updateProfile = useAppStore((s) => s.updateProfile);
@@ -32,12 +34,23 @@ export default function SettingsScreen() {
   const [username, setUsername] = useState(user.username);
   const [savedMsg, setSavedMsg] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, []);
 
   const handleSaveProfile = () => {
-    updateProfile({ name: name.trim() || user.name, username: username.trim() || user.username });
+    updateProfile({
+      name: name.trim() || user.name,
+      username: username.trim() || user.username,
+    });
     hapticSuccess();
     setSavedMsg(true);
-    setTimeout(() => setSavedMsg(false), 1800);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setSavedMsg(false), 1800);
   };
 
   return (
@@ -46,23 +59,28 @@ export default function SettingsScreen() {
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
           <ArrowLeft size={22} color={colors.textPrimary} />
         </Pressable>
-        <Text style={[styles.topTitle, { color: colors.textPrimary }]}>Settings</Text>
+        <Text style={[styles.topTitle, { color: colors.textPrimary }]}>{t.settings.title}</Text>
         <View style={{ width: 34 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {/* Appearance */}
+        {/* Language Switcher (EN / TR) */}
         <GlassCard style={styles.card}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Appearance</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+            {t.settings.language}
+          </Text>
           <View style={[styles.segment, { backgroundColor: colors.tertiarySurface }]}>
-            {(['system', 'light', 'dark'] as ThemeMode[]).map((mode) => {
-              const active = themeMode === mode;
+            {([
+              { id: 'en', label: t.settings.english },
+              { id: 'tr', label: t.settings.turkish },
+            ] as { id: AppLanguage; label: string }[]).map((opt) => {
+              const active = language === opt.id;
               return (
                 <Pressable
-                  key={mode}
+                  key={opt.id}
                   onPress={() => {
                     hapticSelection();
-                    setThemeMode(mode);
+                    updateSettings({ language: opt.id });
                   }}
                   style={[styles.segBtn, active && { backgroundColor: colors.card }]}
                 >
@@ -72,7 +90,7 @@ export default function SettingsScreen() {
                       { color: active ? colors.textPrimary : colors.textSecondary },
                     ]}
                   >
-                    {mode.charAt(0).toUpperCase() + mode.slice(1)}
+                    {opt.label}
                   </Text>
                 </Pressable>
               );
@@ -80,11 +98,70 @@ export default function SettingsScreen() {
           </View>
         </GlassCard>
 
-        {/* Units & Rest */}
+        {/* Appearance */}
         <GlassCard style={styles.card}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Workout Preferences</Text>
-          <View style={styles.prefRow}>
-            <Text style={[styles.prefLabel, { color: colors.textPrimary }]}>Weight Unit</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+            {t.settings.appearance}
+          </Text>
+          <View style={[styles.segment, { backgroundColor: colors.tertiarySurface }]}>
+            {([
+              { id: 'system', label: t.settings.system },
+              { id: 'light', label: t.settings.light },
+              { id: 'dark', label: t.settings.dark },
+            ] as { id: ThemeMode; label: string }[]).map((mode) => {
+              const active = themeMode === mode.id;
+              return (
+                <Pressable
+                  key={mode.id}
+                  onPress={() => {
+                    hapticSelection();
+                    setThemeMode(mode.id);
+                  }}
+                  style={[styles.segBtn, active && { backgroundColor: colors.card }]}
+                >
+                  <Text
+                    style={[
+                      styles.segText,
+                      { color: active ? colors.textPrimary : colors.textSecondary },
+                    ]}
+                  >
+                    {mode.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </GlassCard>
+
+        {/* Units & Workout Settings */}
+        <GlassCard style={styles.card}>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+            {t.settings.preferences}
+          </Text>
+
+          <Pressable
+            onPress={() => router.push('/workout-settings')}
+            style={[styles.prefRow, { paddingBottom: 8 }]}
+          >
+            <Text style={[styles.prefLabel, { color: colors.textPrimary }]}>
+              {t.settings.workoutSettingsRow}
+            </Text>
+            <ChevronRight size={18} color={colors.textTertiary} />
+          </Pressable>
+
+          <View
+            style={[
+              styles.prefRow,
+              {
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: colors.border,
+                paddingTop: 12,
+              },
+            ]}
+          >
+            <Text style={[styles.prefLabel, { color: colors.textPrimary }]}>
+              {t.settings.weightUnit}
+            </Text>
             <View style={[styles.miniSeg, { backgroundColor: colors.tertiarySurface }]}>
               {(['kg', 'lbs'] as WeightUnit[]).map((u) => {
                 const active = settings.weightUnit === u;
@@ -97,7 +174,12 @@ export default function SettingsScreen() {
                     }}
                     style={[styles.miniSegBtn, active && { backgroundColor: colors.accent }]}
                   >
-                    <Text style={[styles.miniSegText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>
+                    <Text
+                      style={[
+                        styles.miniSegText,
+                        { color: active ? '#FFFFFF' : colors.textSecondary },
+                      ]}
+                    >
                       {u.toUpperCase()}
                     </Text>
                   </Pressable>
@@ -106,8 +188,19 @@ export default function SettingsScreen() {
             </View>
           </View>
 
-          <View style={[styles.prefRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 12 }]}>
-            <Text style={[styles.prefLabel, { color: colors.textPrimary }]}>Default Rest</Text>
+          <View
+            style={[
+              styles.prefRow,
+              {
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: colors.border,
+                paddingTop: 12,
+              },
+            ]}
+          >
+            <Text style={[styles.prefLabel, { color: colors.textPrimary }]}>
+              {t.settings.defaultRest}
+            </Text>
             <View style={styles.restRow}>
               {[60, 90, 120, 150].map((sec) => {
                 const active = settings.defaultRestSeconds === sec;
@@ -141,9 +234,13 @@ export default function SettingsScreen() {
 
         {/* Edit Profile */}
         <GlassCard style={styles.card}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Member Profile</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+            {t.settings.memberProfile}
+          </Text>
           <View style={styles.field}>
-            <Text style={[styles.fieldLbl, { color: colors.textSecondary }]}>Display Name</Text>
+            <Text style={[styles.fieldLbl, { color: colors.textSecondary }]}>
+              {t.settings.displayName}
+            </Text>
             <TextInput
               value={name}
               onChangeText={setName}
@@ -151,7 +248,9 @@ export default function SettingsScreen() {
             />
           </View>
           <View style={styles.field}>
-            <Text style={[styles.fieldLbl, { color: colors.textSecondary }]}>Username</Text>
+            <Text style={[styles.fieldLbl, { color: colors.textSecondary }]}>
+              {t.settings.username}
+            </Text>
             <TextInput
               value={username}
               onChangeText={setUsername}
@@ -163,7 +262,9 @@ export default function SettingsScreen() {
             onPress={handleSaveProfile}
             style={[styles.saveBtn, { backgroundColor: colors.accent }]}
           >
-            <Text style={styles.saveText}>{savedMsg ? 'Saved!' : 'Save Profile'}</Text>
+            <Text style={styles.saveText}>
+              {savedMsg ? t.common.saved : t.settings.saveProfile}
+            </Text>
           </Pressable>
         </GlassCard>
 
@@ -175,7 +276,7 @@ export default function SettingsScreen() {
           >
             <RotateCcw size={16} color={colors.textPrimary} />
             <Text style={[styles.actionText, { color: colors.textPrimary }]}>
-              Reset 6-Week Demo Data
+              {t.settings.resetDemo}
             </Text>
           </Pressable>
 
@@ -188,25 +289,25 @@ export default function SettingsScreen() {
           >
             <LogOut size={16} color={colors.danger} />
             <Text style={[styles.actionText, { color: colors.danger }]}>
-              Log Out (Preview Login UI)
+              {t.settings.logout}
             </Text>
           </Pressable>
         </GlassCard>
 
-        {/* About & Attribution */}
         <View style={styles.aboutFooter}>
           <Text style={[styles.aboutTitle, { color: colors.textSecondary }]}>Nexusgym v1.0</Text>
           <Text style={[styles.aboutNote, { color: colors.textTertiary }]}>
-            Exercise animations powered by ExerciseDB (AscendAPI)
+            {t.settings.attribution}
           </Text>
         </View>
       </ScrollView>
 
       <ConfirmModal
         visible={resetConfirm}
-        title="Reset Demo Data?"
-        message="This restores the original 16 workouts, 4 routines, measurements, and check-ins."
-        confirmLabel="Reset"
+        title={t.settings.resetTitle}
+        message={t.settings.resetMsg}
+        confirmLabel={t.common.reset}
+        cancelLabel={t.common.cancel}
         destructive
         onCancel={() => setResetConfirm(false)}
         onConfirm={() => {

@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 import { useAppStore } from '@/store/useAppStore';
+import { OverlayPortalProvider } from '@/components/ui/OverlayPortal';
 
 function RootNavigator() {
   const { colors, isDark } = useTheme();
@@ -35,31 +36,29 @@ function RootNavigator() {
       <ActivityIndicator size="large" color={colors.accent} />
     </View>
   ) : (
-    <>
+    <OverlayPortalProvider>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.canvas },
+          presentation: 'card',
           animation: 'slide_from_right',
         }}
       >
         <Stack.Screen name="auth" options={{ animation: 'fade' }} />
         <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
-        <Stack.Screen
-          name="active-workout"
-          options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
-        />
+        <Stack.Screen name="active-workout" />
+        <Stack.Screen name="exercise-picker" />
+        <Stack.Screen name="clock" />
+        <Stack.Screen name="workout-settings" />
         <Stack.Screen
           name="workout-complete"
-          options={{ presentation: 'fullScreenModal', animation: 'fade' }}
+          options={{ presentation: 'card', animation: 'fade' }}
         />
-        <Stack.Screen
-          name="routine-editor"
-          options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
-        />
-        <Stack.Screen name="exercise/[id]" />
+        <Stack.Screen name="routine-editor" />
         <Stack.Screen name="routine/[id]" />
+        <Stack.Screen name="exercise/[id]" />
         <Stack.Screen name="workout-detail/[id]" />
         <Stack.Screen name="profile/statistics" />
         <Stack.Screen name="profile/exercises" />
@@ -67,7 +66,7 @@ function RootNavigator() {
         <Stack.Screen name="profile/calendar" />
         <Stack.Screen name="profile/settings" />
       </Stack>
-    </>
+    </OverlayPortalProvider>
   );
 
   if (Platform.OS === 'web') {
@@ -116,20 +115,7 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  loader: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  webOuter: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  webPhoneShell: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
-    overflow: 'hidden',
-  },
+  loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  webOuter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  webPhoneShell: { flex: 1, width: '100%', height: '100%', overflow: 'hidden' },
 });

@@ -11,12 +11,13 @@ import {
   Routine,
   RoutineExercise,
   SetType,
+  StopwatchState,
   UserProfile,
   WeeklyPlanDay,
   WorkoutExercise,
   WorkoutSet,
 } from '@/types';
-import { EXERCISE_MAP } from '@/data/exercises';
+import { getExerciseById, getExerciseLookup } from '@/data/exercises';
 import {
   createSeedCheckIns,
   createSeedMeasurements,
@@ -25,14 +26,14 @@ import {
   SEED_USER,
   SEED_WEEKLY_PLAN,
 } from '@/data/seedData';
-import { STORAGE_KEYS, storageAdapter } from '@/services/storageAdapter';
+import { flushStorage, STORAGE_KEYS, storageAdapter } from '@/services/storageAdapter';
 import {
   calcCompletedSetsCount,
   calcWorkoutVolume,
   computeWorkoutNewPRCount,
-  isSetLivePR,
+  recomputeExerciseSetPRs,
 } from '@/utils/calculations';
-import { createId } from '@/utils/formatters';
+import { createId, parseMinRepRange } from '@/utils/formatters';
 
 interface AppState {
   hasHydrated: boolean;
@@ -44,13 +45,18 @@ interface AppState {
   activeWorkout: ActiveWorkout | null;
   lastFinishedWorkoutId: string | null;
   restTimer: RestTimerState;
+  stopwatch: StopwatchState;
   measurements: BodyMeasurement[];
   checkIns: GymCheckIn[];
   weeklyPlan: WeeklyPlanDay[];
   customExercises: ExerciseDefinition[];
+  pendingRoutineExerciseIds: string[];
 
   setHasHydrated: (v: boolean) => void;
   addCustomExercise: (exercise: ExerciseDefinition) => void;
+  setPendingRoutineExerciseIds: (ids: string[]) => void;
+  consumePendingRoutineExerciseIds: () => string[];
+
   login: (email?: string, rememberMe?: boolean) => void;
   signup: (name: string, email: string, memberCode?: string) => void;
   logout: () => void;
@@ -61,15 +67,31 @@ interface AppState {
   startEmptyWorkout: (name?: string) => void;
   updateActiveWorkoutName: (name: string) => void;
   addExerciseToActive: (exerciseId: string) => void;
+  addExercisesToActive: (exerciseIds: string[]) => void;
   replaceExerciseInActive: (workoutExerciseId: string, newExerciseId: string) => void;
   removeExerciseFromActive: (workoutExerciseId: string) => void;
   addSetToActive: (workoutExerciseId: string) => void;
   updateSetInActive: (
     workoutExerciseId: string,
     setId: string,
-    patch: Partial<Pick<WorkoutSet, 'weight' | 'reps' | 'rpe' | 'setType'>>
+    patch: Partial<
+      Pick<
+        WorkoutSet,
+        | 'weight'
+        | 'reps'
+        | 'durationSeconds'
+        | 'rpe'
+        | 'setType'
+        | 'weightLogged'
+        | 'repsLogged'
+        | 'durationLogged'
+      >
+    >
   ) => void;
-  toggleSetComplete: (workoutExerciseId: string, setId: string) => { completed: boolean; isPR: boolean };
+  toggleSetComplete: (
+    workoutExerciseId: string,
+    setId: string
+  ) => { completed: boolean; isPR: boolean };
   deleteSetFromActive: (workoutExerciseId: string, setId: string) => void;
   setExerciseRestInActive: (workoutExerciseId: string, restSeconds: number) => void;
   setExerciseNoteInActive: (workoutExerciseId: string, notes: string) => void;
@@ -78,7 +100,14 @@ interface AppState {
   adjustRestTimer: (deltaSeconds: number) => void;
   stopRestTimer: () => void;
 
-  finishActiveWorkout: () => string | null;
+  startStopwatch: () => void;
+  pauseStopwatch: () => void;
+  resetStopwatch: () => void;
+
+  finishActiveWorkout: (options?: {
+    updateRoutine?: boolean;
+    saveAsNewRoutine?: boolean;
+  }) => string | null;
   discardActiveWorkout: () => void;
 
   saveRoutine: (routine: Routine) => void;
@@ -97,8 +126,13 @@ interface AppState {
 const DEFAULT_SETTINGS: AppSettings = {
   themeMode: 'system',
   weightUnit: 'kg',
+  language: 'en',
   defaultRestSeconds: 120,
   rememberMe: true,
+  rpeTracking: false,
+  inlineTimerEnabled: true,
+  livePRNotifications: true,
+  keepAwakeDuringWorkout: false,
 };
 
 const EMPTY_REST_TIMER: RestTimerState = {
@@ -106,6 +140,12 @@ const EMPTY_REST_TIMER: RestTimerState = {
   endTimeMs: null,
   totalSeconds: 90,
   exerciseName: '',
+};
+
+const EMPTY_STOPWATCH: StopwatchState = {
+  running: false,
+  startedAtMs: null,
+  accumulatedMs: 0,
 };
 
 function initialSeed() {
@@ -118,10 +158,82 @@ function initialSeed() {
     activeWorkout: null as ActiveWorkout | null,
     lastFinishedWorkoutId: null as string | null,
     restTimer: EMPTY_REST_TIMER,
+    stopwatch: EMPTY_STOPWATCH,
     measurements: createSeedMeasurements(),
     checkIns: createSeedCheckIns(),
     weeklyPlan: SEED_WEEKLY_PLAN,
     customExercises: [] as ExerciseDefinition[],
+    pendingRoutineExerciseIds: [] as string[],
+  };
+}
+
+function buildWorkoutExerciseFromHistory(
+  exerciseId: string,
+  state: AppState
+): WorkoutExercise | null {
+  const def = getExerciseById(exerciseId, state.customExercises);
+  if (!def) return null;
+  const restSeconds =
+    def.trackingType === 'duration'
+      ? 0
+      : def.defaultRestSeconds || state.settings.defaultRestSeconds;
+
+  const lastWorkout = [...state.completedWorkouts]
+    .sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime())
+    .find((w) => w.exercises.some((e) => e.exerciseId === exerciseId));
+  const prevSets = lastWorkout?.exercises
+    .find((e) => e.exerciseId === exerciseId)
+    ?.sets.filter((st) => st.completed);
+
+  const sets: WorkoutSet[] =
+    prevSets && prevSets.length > 0
+      ? prevSets.map((ps) => ({
+          id: createId('ws'),
+          setType: ps.setType,
+          weight: 0,
+          reps: 0,
+          durationSeconds: undefined,
+          placeholderWeight: ps.weight,
+          placeholderReps: ps.reps,
+          placeholderDurationSeconds: ps.durationSeconds ?? 60,
+          weightLogged: false,
+          repsLogged: false,
+          durationLogged: false,
+          completed: false,
+          targetRepRange: ps.targetRepRange || '8-12',
+        }))
+      : def.trackingType === 'duration'
+      ? [
+          {
+            id: createId('ws'),
+            setType: 'N',
+            weight: 0,
+            reps: 0,
+            durationSeconds: undefined,
+            placeholderDurationSeconds: 60,
+            durationLogged: false,
+            completed: false,
+          },
+        ]
+      : [0, 1, 2].map(() => ({
+          id: createId('ws'),
+          setType: 'N' as SetType,
+          weight: 0,
+          reps: 0,
+          placeholderWeight: def.trackingType === 'bodyweight_reps' ? 0 : 20,
+          placeholderReps: 10,
+          weightLogged: false,
+          repsLogged: false,
+          completed: false,
+          targetRepRange: '8-12',
+        }));
+
+  return {
+    id: createId('we'),
+    exerciseId,
+    restSeconds,
+    notes: '',
+    sets,
   };
 }
 
@@ -135,29 +247,41 @@ export const useAppStore = create<AppState>()(
 
       addCustomExercise: (exercise) =>
         set((s) => {
-          if (EXERCISE_MAP[exercise.id] || s.customExercises.some((e) => e.id === exercise.id)) {
-            return {};
-          }
+          if (getExerciseById(exercise.id, s.customExercises)) return {};
           return { customExercises: [exercise, ...s.customExercises] };
         }),
 
-      login: (email, rememberMe) =>
+      setPendingRoutineExerciseIds: (ids) => set({ pendingRoutineExerciseIds: ids }),
+
+      consumePendingRoutineExerciseIds: () => {
+        const ids = get().pendingRoutineExerciseIds;
+        if (ids.length > 0) set({ pendingRoutineExerciseIds: [] });
+        return ids;
+      },
+
+      login: (email, rememberMe) => {
         set((s) => ({
           isAuthenticated: true,
           user: email ? { ...s.user, email } : s.user,
           settings:
             rememberMe !== undefined ? { ...s.settings, rememberMe } : s.settings,
-        })),
+        }));
+        void flushStorage();
+      },
 
-      signup: (name, email, memberCode) =>
+      signup: (name, email, memberCode) => {
         set((s) => {
           const cleanName = name.trim() || s.user.name;
-          const initials = cleanName
-            .split(/\s+/)
-            .map((p) => p[0]?.toUpperCase() ?? '')
-            .join('')
-            .slice(0, 2) || 'NX';
-          const handle = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+          const initials =
+            cleanName
+              .split(/\s+/)
+              .map((p) => p[0]?.toUpperCase() ?? '')
+              .join('')
+              .slice(0, 2) || 'NX';
+          const handle = cleanName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_|_$/g, '');
           return {
             isAuthenticated: true,
             user: {
@@ -169,9 +293,14 @@ export const useAppStore = create<AppState>()(
               avatarInitials: initials,
             },
           };
-        }),
+        });
+        void flushStorage();
+      },
 
-      logout: () => set({ isAuthenticated: false }),
+      logout: () => {
+        set({ isAuthenticated: false });
+        void flushStorage();
+      },
 
       updateProfile: (patch) =>
         set((s) => {
@@ -192,22 +321,35 @@ export const useAppStore = create<AppState>()(
         set((s) => ({ settings: { ...s.settings, ...patch } })),
 
       startWorkoutFromRoutine: (routineId) => {
-        const routine = get().routines.find((r) => r.id === routineId);
+        const s = get();
+        const routine = s.routines.find((r) => r.id === routineId);
         if (!routine) return;
-        const exercises: WorkoutExercise[] = routine.exercises.map((re) => ({
-          id: createId('we'),
-          exerciseId: re.exerciseId,
-          restSeconds: re.restSeconds,
-          notes: re.notes,
-          sets: re.sets.map((st) => ({
-            id: createId('ws'),
-            setType: st.setType,
-            weight: st.targetWeight,
-            reps: st.targetReps,
-            completed: false,
-            targetRepRange: st.targetRepRange,
-          })),
-        }));
+        const lookup = getExerciseLookup(s.customExercises);
+        const exercises: WorkoutExercise[] = routine.exercises.map((re) => {
+          const def = lookup[re.exerciseId];
+          return {
+            id: createId('we'),
+            exerciseId: re.exerciseId,
+            restSeconds: re.restSeconds,
+            notes: '',
+            sets: re.sets.map((st) => ({
+              id: createId('ws'),
+              setType: st.setType,
+              weight: 0,
+              reps: 0,
+              durationSeconds: undefined,
+              placeholderWeight: st.targetWeight,
+              placeholderReps: st.targetReps,
+              placeholderDurationSeconds:
+                st.targetDurationSeconds ?? (def?.trackingType === 'duration' ? 60 : undefined),
+              weightLogged: false,
+              repsLogged: false,
+              durationLogged: false,
+              completed: false,
+              targetRepRange: st.targetRepRange,
+            })),
+          };
+        });
         set({
           activeWorkout: {
             id: createId('aw'),
@@ -239,81 +381,30 @@ export const useAppStore = create<AppState>()(
         ),
 
       addExerciseToActive: (exerciseId) => {
-        const def =
-          EXERCISE_MAP[exerciseId] ??
-          get().customExercises.find((e) => e.id === exerciseId);
-        if (!def) return;
-        const restSeconds = def.defaultRestSeconds || get().settings.defaultRestSeconds;
-        const lastWorkout = [...get().completedWorkouts]
-          .sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime())
-          .find((w) => w.exercises.some((e) => e.exerciseId === exerciseId));
-        const prevSets = lastWorkout?.exercises
-          .find((e) => e.exerciseId === exerciseId)
-          ?.sets.filter((st) => st.completed);
+        get().addExercisesToActive([exerciseId]);
+      },
 
-        const defaultSets: WorkoutSet[] =
-          prevSets && prevSets.length > 0
-            ? prevSets.slice(0, 3).map((ps) => ({
-                id: createId('ws'),
-                setType: ps.setType,
-                weight: ps.weight,
-                reps: ps.reps,
-                completed: false,
-                targetRepRange: ps.targetRepRange || '8-12',
-              }))
-            : [
-                {
-                  id: createId('ws'),
-                  setType: 'N',
-                  weight: def.isBodyweight ? 0 : 20,
-                  reps: 10,
-                  completed: false,
-                  targetRepRange: '8-12',
-                },
-                {
-                  id: createId('ws'),
-                  setType: 'N',
-                  weight: def.isBodyweight ? 0 : 20,
-                  reps: 10,
-                  completed: false,
-                  targetRepRange: '8-12',
-                },
-                {
-                  id: createId('ws'),
-                  setType: 'N',
-                  weight: def.isBodyweight ? 0 : 20,
-                  reps: 10,
-                  completed: false,
-                  targetRepRange: '8-12',
-                },
-              ];
-
+      addExercisesToActive: (exerciseIds) =>
         set((s) => {
-          if (!s.activeWorkout) return {};
+          if (!s.activeWorkout || exerciseIds.length === 0) return {};
+          const additions: WorkoutExercise[] = [];
+          for (const exId of exerciseIds) {
+            const built = buildWorkoutExerciseFromHistory(exId, s);
+            if (built) additions.push(built);
+          }
+          if (additions.length === 0) return {};
           return {
             activeWorkout: {
               ...s.activeWorkout,
-              exercises: [
-                ...s.activeWorkout.exercises,
-                {
-                  id: createId('we'),
-                  exerciseId,
-                  restSeconds,
-                  notes: '',
-                  sets: defaultSets,
-                },
-              ],
+              exercises: [...s.activeWorkout.exercises, ...additions],
             },
           };
-        });
-      },
+        }),
 
       replaceExerciseInActive: (workoutExerciseId, newExerciseId) =>
         set((s) => {
           if (!s.activeWorkout) return {};
-          const def =
-            EXERCISE_MAP[newExerciseId] ??
-            s.customExercises.find((e) => e.id === newExerciseId);
+          const def = getExerciseById(newExerciseId, s.customExercises);
           return {
             activeWorkout: {
               ...s.activeWorkout,
@@ -322,8 +413,15 @@ export const useAppStore = create<AppState>()(
                   ? {
                       ...ex,
                       exerciseId: newExerciseId,
-                      restSeconds: def?.defaultRestSeconds ?? ex.restSeconds,
-                      sets: ex.sets.map((st) => ({ ...st, completed: false, isPR: false })),
+                      restSeconds:
+                        def?.trackingType === 'duration'
+                          ? 0
+                          : def?.defaultRestSeconds ?? ex.restSeconds,
+                      sets: ex.sets.map((st) => ({
+                        ...st,
+                        completed: false,
+                        isPR: false,
+                      })),
                     }
                   : ex
               ),
@@ -337,7 +435,9 @@ export const useAppStore = create<AppState>()(
           return {
             activeWorkout: {
               ...s.activeWorkout,
-              exercises: s.activeWorkout.exercises.filter((ex) => ex.id !== workoutExerciseId),
+              exercises: s.activeWorkout.exercises.filter(
+                (ex) => ex.id !== workoutExerciseId
+              ),
             },
           };
         }),
@@ -354,8 +454,17 @@ export const useAppStore = create<AppState>()(
                 const newSet: WorkoutSet = {
                   id: createId('ws'),
                   setType: last?.setType === 'W' ? 'N' : (last?.setType ?? 'N'),
-                  weight: last?.weight ?? 0,
-                  reps: last?.reps ?? 10,
+                  weight: 0,
+                  reps: 0,
+                  durationSeconds: undefined,
+                  placeholderWeight: last?.weightLogged ? last.weight : (last?.placeholderWeight ?? 0),
+                  placeholderReps: last?.repsLogged ? last.reps : (last?.placeholderReps ?? 10),
+                  placeholderDurationSeconds: last?.durationLogged
+                    ? last.durationSeconds
+                    : last?.placeholderDurationSeconds,
+                  weightLogged: false,
+                  repsLogged: false,
+                  durationLogged: false,
                   completed: false,
                   targetRepRange: last?.targetRepRange ?? '8-12',
                 };
@@ -371,16 +480,21 @@ export const useAppStore = create<AppState>()(
           return {
             activeWorkout: {
               ...s.activeWorkout,
-              exercises: s.activeWorkout.exercises.map((ex) =>
-                ex.id !== workoutExerciseId
-                  ? ex
-                  : {
-                      ...ex,
-                      sets: ex.sets.map((st) =>
-                        st.id === setId ? { ...st, ...patch } : st
-                      ),
-                    }
-              ),
+              exercises: s.activeWorkout.exercises.map((ex) => {
+                if (ex.id !== workoutExerciseId) return ex;
+                const updatedSets = ex.sets.map((st) =>
+                  st.id === setId ? { ...st, ...patch } : st
+                );
+                return {
+                  ...ex,
+                  sets: recomputeExerciseSetPRs(
+                    ex.exerciseId,
+                    updatedSets,
+                    s.completedWorkouts,
+                    s.settings.livePRNotifications
+                  ),
+                };
+              }),
             },
           };
         }),
@@ -389,37 +503,86 @@ export const useAppStore = create<AppState>()(
         const state = get();
         if (!state.activeWorkout) return { completed: false, isPR: false };
         const ex = state.activeWorkout.exercises.find((e) => e.id === workoutExerciseId);
-        const target = ex?.sets.find((st) => st.id === setId);
+        const targetIdx = ex?.sets.findIndex((st) => st.id === setId) ?? -1;
+        const target = ex && targetIdx >= 0 ? ex.sets[targetIdx] : undefined;
         if (!ex || !target) return { completed: false, isPR: false };
 
+        const def = getExerciseById(ex.exerciseId, state.customExercises);
         const nextCompleted = !target.completed;
-        const isPR =
-          nextCompleted &&
-          target.setType !== 'W' &&
-          isSetLivePR(ex.exerciseId, target.weight, target.reps, state.completedWorkouts);
 
-        const def = EXERCISE_MAP[ex.exerciseId];
+        let resolvedSet: WorkoutSet = { ...target, completed: nextCompleted };
+
+        if (nextCompleted) {
+          // Smart autofill from prior completed set in SAME session first,
+          // then min of targetRepRange, then placeholder values.
+          const priorCompleted = ex.sets
+            .slice(0, targetIdx)
+            .filter((st) => st.completed);
+          const lastDone = priorCompleted[priorCompleted.length - 1];
+
+          if (def?.trackingType === 'duration') {
+            const finalDur =
+              target.durationLogged && (target.durationSeconds ?? 0) > 0
+                ? target.durationSeconds!
+                : lastDone?.durationSeconds ?? target.placeholderDurationSeconds ?? 60;
+            resolvedSet = {
+              ...resolvedSet,
+              durationSeconds: finalDur,
+              durationLogged: true,
+              completedAt: new Date().toISOString(),
+            };
+          } else {
+            const minRange = parseMinRepRange(target.targetRepRange);
+            const finalReps =
+              target.repsLogged && target.reps > 0
+                ? target.reps
+                : lastDone && lastDone.reps > 0
+                ? lastDone.reps
+                : minRange ?? target.placeholderReps ?? 10;
+
+            const finalWeight =
+              def?.trackingType === 'bodyweight_reps'
+                ? 0
+                : target.weightLogged
+                ? target.weight
+                : lastDone && lastDone.weight > 0
+                ? lastDone.weight
+                : target.placeholderWeight ?? 0;
+
+            resolvedSet = {
+              ...resolvedSet,
+              weight: finalWeight,
+              reps: finalReps,
+              weightLogged: def?.trackingType !== 'bodyweight_reps',
+              repsLogged: true,
+              completedAt: new Date().toISOString(),
+            };
+          }
+        } else {
+          resolvedSet = {
+            ...resolvedSet,
+            completedAt: undefined,
+            isPR: false,
+          };
+        }
+
+        const rawSets = ex.sets.map((st) => (st.id === setId ? resolvedSet : st));
+        const recomputedSets = recomputeExerciseSetPRs(
+          ex.exerciseId,
+          rawSets,
+          state.completedWorkouts,
+          state.settings.livePRNotifications
+        );
+        const finalTarget = recomputedSets[targetIdx];
+        const isPR = Boolean(finalTarget?.isPR);
+
         set((s) => {
           if (!s.activeWorkout) return {};
           return {
             activeWorkout: {
               ...s.activeWorkout,
               exercises: s.activeWorkout.exercises.map((item) =>
-                item.id !== workoutExerciseId
-                  ? item
-                  : {
-                      ...item,
-                      sets: item.sets.map((st) =>
-                        st.id === setId
-                          ? {
-                              ...st,
-                              completed: nextCompleted,
-                              isPR,
-                              completedAt: nextCompleted ? new Date().toISOString() : undefined,
-                            }
-                          : st
-                      ),
-                    }
+                item.id !== workoutExerciseId ? item : { ...item, sets: recomputedSets }
               ),
             },
             restTimer:
@@ -443,11 +606,19 @@ export const useAppStore = create<AppState>()(
           return {
             activeWorkout: {
               ...s.activeWorkout,
-              exercises: s.activeWorkout.exercises.map((ex) =>
-                ex.id !== workoutExerciseId
-                  ? ex
-                  : { ...ex, sets: ex.sets.filter((st) => st.id !== setId) }
-              ),
+              exercises: s.activeWorkout.exercises.map((ex) => {
+                if (ex.id !== workoutExerciseId) return ex;
+                const filtered = ex.sets.filter((st) => st.id !== setId);
+                return {
+                  ...ex,
+                  sets: recomputeExerciseSetPRs(
+                    ex.exerciseId,
+                    filtered,
+                    s.completedWorkouts,
+                    s.settings.livePRNotifications
+                  ),
+                };
+              }),
             },
           };
         }),
@@ -499,23 +670,56 @@ export const useAppStore = create<AppState>()(
             restTimer: {
               ...s.restTimer,
               endTimeMs: nextEnd,
-              totalSeconds: Math.max(s.restTimer.totalSeconds, Math.ceil((nextEnd - Date.now()) / 1000)),
+              totalSeconds: Math.max(
+                s.restTimer.totalSeconds,
+                Math.ceil((nextEnd - Date.now()) / 1000)
+              ),
             },
           };
         }),
 
       stopRestTimer: () => set({ restTimer: EMPTY_REST_TIMER }),
 
-      finishActiveWorkout: () => {
+      startStopwatch: () =>
+        set((s) =>
+          s.stopwatch.running
+            ? {}
+            : { stopwatch: { ...s.stopwatch, running: true, startedAtMs: Date.now() } }
+        ),
+
+      pauseStopwatch: () =>
+        set((s) => {
+          if (!s.stopwatch.running || !s.stopwatch.startedAtMs) return {};
+          const extra = Math.max(0, Date.now() - s.stopwatch.startedAtMs);
+          return {
+            stopwatch: {
+              running: false,
+              startedAtMs: null,
+              accumulatedMs: s.stopwatch.accumulatedMs + extra,
+            },
+          };
+        }),
+
+      resetStopwatch: () => set({ stopwatch: EMPTY_STOPWATCH }),
+
+      finishActiveWorkout: (options) => {
         const s = get();
         if (!s.activeWorkout) return null;
+
+        // Strip unchecked sets and exercises with 0 completed sets
+        const cleanedExercises: WorkoutExercise[] = s.activeWorkout.exercises
+          .map((ex) => ({
+            ...ex,
+            sets: ex.sets.filter((st) => st.completed),
+          }))
+          .filter((ex) => ex.sets.length > 0);
+
+        if (cleanedExercises.length === 0) return null;
+
         const now = Date.now();
         const startedMs = new Date(s.activeWorkout.startedAt).getTime();
         const durationSeconds = Math.max(60, Math.round((now - startedMs) / 1000));
-        const newPRCount = computeWorkoutNewPRCount(
-          s.activeWorkout.exercises,
-          s.completedWorkouts
-        );
+        const newPRCount = computeWorkoutNewPRCount(cleanedExercises, s.completedWorkouts);
         const completed: CompletedWorkout = {
           id: createId('wk'),
           userId: s.user.id,
@@ -524,25 +728,86 @@ export const useAppStore = create<AppState>()(
           startedAt: s.activeWorkout.startedAt,
           completedAt: new Date(now).toISOString(),
           durationSeconds,
-          totalVolumeKg: calcWorkoutVolume(s.activeWorkout.exercises),
-          completedSetsCount: calcCompletedSetsCount(s.activeWorkout.exercises),
+          totalVolumeKg: calcWorkoutVolume(cleanedExercises),
+          completedSetsCount: calcCompletedSetsCount(cleanedExercises),
           newPRCount,
-          exercises: s.activeWorkout.exercises,
+          exercises: cleanedExercises,
           notes: s.activeWorkout.notes,
         };
+
+        let nextRoutines = s.routines;
+        if (options?.updateRoutine && s.activeWorkout.routineId) {
+          const targetId = s.activeWorkout.routineId;
+          nextRoutines = s.routines.map((rt) =>
+            rt.id !== targetId
+              ? rt
+              : {
+                  ...rt,
+                  updatedAt: new Date(now).toISOString(),
+                  exercises: cleanedExercises.map((ex) => ({
+                    id: createId('re'),
+                    exerciseId: ex.exerciseId,
+                    restSeconds: ex.restSeconds,
+                    notes: '',
+                    sets: ex.sets.map((st) => ({
+                      id: createId('rs'),
+                      setType: st.setType,
+                      targetWeight: st.weight,
+                      targetReps: st.reps,
+                      targetRepRange: st.targetRepRange || (st.reps > 0 ? String(st.reps) : '8-12'),
+                      targetDurationSeconds: st.durationSeconds,
+                    })),
+                  })),
+                }
+          );
+        } else if (options?.saveAsNewRoutine && !s.activeWorkout.routineId) {
+          const newRt: Routine = {
+            id: createId('rt'),
+            name: completed.name,
+            subtitle: `${cleanedExercises.length} exercises`,
+            splitTag: 'Custom',
+            createdAt: new Date(now).toISOString(),
+            updatedAt: new Date(now).toISOString(),
+            exercises: cleanedExercises.map((ex) => ({
+              id: createId('re'),
+              exerciseId: ex.exerciseId,
+              restSeconds: ex.restSeconds,
+              notes: '',
+              sets: ex.sets.map((st) => ({
+                id: createId('rs'),
+                setType: st.setType,
+                targetWeight: st.weight,
+                targetReps: st.reps,
+                targetRepRange: st.targetRepRange || (st.reps > 0 ? String(st.reps) : '8-12'),
+                targetDurationSeconds: st.durationSeconds,
+              })),
+            })),
+          };
+          nextRoutines = [newRt, ...s.routines];
+        }
+
         set({
           completedWorkouts: [...s.completedWorkouts, completed],
+          routines: nextRoutines,
           activeWorkout: null,
           lastFinishedWorkoutId: completed.id,
           restTimer: EMPTY_REST_TIMER,
+          stopwatch: EMPTY_STOPWATCH,
         });
+        void flushStorage();
         return completed.id;
       },
 
-      discardActiveWorkout: () =>
-        set({ activeWorkout: null, restTimer: EMPTY_REST_TIMER }),
+      discardActiveWorkout: () => {
+        set({
+          activeWorkout: null,
+          restTimer: EMPTY_REST_TIMER,
+          stopwatch: EMPTY_STOPWATCH,
+        });
+        void flushStorage();
+      },
 
-      saveRoutine: (routine) =>
+      saveRoutine: (routine) => {
         set((s) => {
           const exists = s.routines.some((r) => r.id === routine.id);
           const stamped = { ...routine, updatedAt: new Date().toISOString() };
@@ -551,12 +816,16 @@ export const useAppStore = create<AppState>()(
               ? s.routines.map((r) => (r.id === routine.id ? stamped : r))
               : [stamped, ...s.routines],
           };
-        }),
+        });
+        void flushStorage();
+      },
 
-      deleteRoutine: (routineId) =>
+      deleteRoutine: (routineId) => {
         set((s) => ({
           routines: s.routines.filter((r) => r.id !== routineId),
-        })),
+        }));
+        void flushStorage();
+      },
 
       duplicateRoutine: (routineId) =>
         set((s) => {
@@ -584,13 +853,14 @@ export const useAppStore = create<AppState>()(
           id: createId('re'),
           exerciseId: ex.exerciseId,
           restSeconds: ex.restSeconds,
-          notes: ex.notes,
+          notes: '',
           sets: ex.sets.map((st) => ({
             id: createId('rs'),
             setType: st.setType as SetType,
             targetWeight: st.weight,
             targetReps: st.reps,
             targetRepRange: st.targetRepRange || '8-12',
+            targetDurationSeconds: st.durationSeconds,
           })),
         }));
         const routine: Routine = {
@@ -603,6 +873,7 @@ export const useAppStore = create<AppState>()(
           updatedAt: new Date().toISOString(),
         };
         set((s) => ({ routines: [routine, ...s.routines] }));
+        void flushStorage();
         return routine;
       },
 
@@ -644,25 +915,35 @@ export const useAppStore = create<AppState>()(
           ...seeded,
           isAuthenticated: true,
         });
+        void flushStorage();
       },
     }),
     {
       name: STORAGE_KEYS.APP_STATE,
       storage: createJSONStorage(() => storageAdapter),
       partialize: (s) => ({
-        isAuthenticated: s.isAuthenticated,
+        isAuthenticated: s.settings.rememberMe ? s.isAuthenticated : false,
         user: s.user,
         settings: s.settings,
         routines: s.routines,
         completedWorkouts: s.completedWorkouts,
         activeWorkout: s.activeWorkout,
         lastFinishedWorkoutId: s.lastFinishedWorkoutId,
-        restTimer: s.restTimer,
         measurements: s.measurements,
         checkIns: s.checkIns,
         weeklyPlan: s.weeklyPlan,
         customExercises: s.customExercises,
       }),
+      merge: (persisted, current) => {
+        const p = (persisted as Partial<AppState>) ?? {};
+        return {
+          ...current,
+          ...p,
+          settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) },
+          restTimer: EMPTY_REST_TIMER,
+          stopwatch: EMPTY_STOPWATCH,
+        };
+      },
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);
       },

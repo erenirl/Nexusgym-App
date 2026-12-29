@@ -11,20 +11,23 @@ const SEEDED_EXERCISES = [
   { id: 'db_bench_press', queries: ['dumbbell bench press'] },
   { id: 'cable_chest_fly', queries: ['cable middle fly', 'cable fly', 'cable crossover'] },
   { id: 'dips', queries: ['chest dip', 'dips'] },
+  { id: 'dips_weighted', queries: ['weighted chest dip', 'weighted dip', 'chest dip'] },
   { id: 'push_up', queries: ['push-up', 'push up'] },
 
   // BACK
   { id: 'chin_up', queries: ['chin-up', 'chin up'] },
+  { id: 'chin_up_weighted', queries: ['weighted chin up', 'weighted chin-up', 'chin-up'] },
   { id: 'pull_up', queries: ['pull-up', 'pull up'] },
+  { id: 'pull_up_weighted', queries: ['weighted pull up', 'weighted pull-up', 'pull-up'] },
   { id: 'lat_pulldown', queries: ['cable lat pulldown', 'lat pulldown'] },
   { id: 'seated_cable_row', queries: ['cable seated row', 'seated cable row'] },
   { id: 'straight_arm_pulldown', queries: ['cable straight arm pulldown', 'straight arm pulldown'] },
   { id: 'barbell_row', queries: ['barbell bent over row', 'barbell row'] },
   { id: 'dumbbell_row', queries: ['dumbbell bent over row', 'dumbbell one arm row'] },
-  { id: 'face_pull', queries: ['cable face pull', 'face pull', 'rope pull'] },
+  { id: 'face_pull', queries: ['cable face pull', 'rope rear delt pull', 'cable rear delt row', 'cable standing rear delt'] },
 
   // SHOULDERS
-  { id: 'overhead_press', queries: ['barbell overhead press', 'barbell standing shoulder press', 'military press'] },
+  { id: 'overhead_press', queries: ['barbell standing military press', 'barbell standing overhead press', 'barbell military press', 'standing barbell shoulder press'] },
   { id: 'lateral_raise', queries: ['dumbbell lateral raise', 'lateral raise'] },
   { id: 'seated_db_press', queries: ['dumbbell seated shoulder press', 'seated shoulder press'] },
   { id: 'rear_delt_fly', queries: ['dumbbell rear delt fly', 'rear delt raise', 'reverse fly'] },
@@ -35,7 +38,7 @@ const SEEDED_EXERCISES = [
   { id: 'incline_db_curl', queries: ['dumbbell incline curl', 'incline curl'] },
   { id: 'hammer_curl', queries: ['dumbbell hammer curl', 'hammer curl'] },
   { id: 'cable_bicep_curl', queries: ['cable curl', 'cable bicep curl'] },
-  { id: 'preacher_curl', queries: ['barbell preacher curl', 'dumbbell preacher curl', 'preacher curl'] },
+  { id: 'preacher_curl', queries: ['barbell preacher curl', 'ez barbell preacher curl', 'dumbbell preacher curl'] },
 
   // TRICEPS
   { id: 'tricep_pushdown', queries: ['cable rope pushdown', 'triceps pushdown', 'cable pushdown'] },
@@ -49,14 +52,14 @@ const SEEDED_EXERCISES = [
   { id: 'leg_press', queries: ['sled 45° leg press', 'leg press'] },
   { id: 'leg_extension', queries: ['lever leg extension', 'leg extension'] },
   { id: 'walking_lunges', queries: ['dumbbell walking lunge', 'dumbbell lunge', 'walking lunge'] },
-  { id: 'hip_thrust', queries: ['barbell hip thrust', 'glute bridge'] },
+  { id: 'hip_thrust', queries: ['barbell glute bridge', 'glute bridge', 'hip thrust'] },
   { id: 'hack_squat', queries: ['sled hack squat', 'hack squat'] },
 
   // HAMSTRINGS & CALVES
   { id: 'romanian_deadlift', queries: ['barbell romanian deadlift', 'romanian deadlift'] },
   { id: 'conventional_deadlift', queries: ['barbell deadlift', 'deadlift'] },
   { id: 'lying_leg_curl', queries: ['lever lying leg curl', 'lying leg curl', 'leg curl'] },
-  { id: 'standing_calf_raise', queries: ['dumbbell standing calf raise', 'standing calf raise', 'calf raise'] },
+  { id: 'standing_calf_raise', queries: ['lever standing calf raise', 'barbell standing calf raise', 'standing calf raise'] },
   { id: 'seated_calf_raise', queries: ['lever seated calf raise', 'seated calf raise'] },
 
   // CORE
@@ -76,18 +79,34 @@ function tokenize(str) {
     .filter(Boolean);
 }
 
+const EQUIPMENT_STOPWORDS = new Set([
+  'barbell', 'dumbbell', 'cable', 'machine', 'lever', 'sled', 'smith',
+  'band', 'kettlebell', 'weighted', 'ez', 'bodyweight', 'assisted',
+]);
+
 function scoreCandidate(query, item) {
   const qTokens = tokenize(query);
+  const qMoveTokens = qTokens.filter((t) => !EQUIPMENT_STOPWORDS.has(t));
   const nTokens = new Set(tokenize(item.name));
   const eqTokens = new Set(tokenize((item.equipments || []).join(' ')));
+  let moveMatches = 0;
   let score = 0;
   for (const t of qTokens) {
-    if (nTokens.has(t)) score += 3;
-    else if (eqTokens.has(t)) score += 1.5;
+    if (nTokens.has(t)) {
+      if (!EQUIPMENT_STOPWORDS.has(t)) {
+        moveMatches += 1;
+        score += 4;
+      } else {
+        score += 1.5;
+      }
+    } else if (eqTokens.has(t) && EQUIPMENT_STOPWORDS.has(t)) {
+      score += 0.75;
+    }
   }
+  // Never let equipment words alone win a match
+  if (qMoveTokens.length > 0 && moveMatches === 0) return -100;
   const exact = item.name.toLowerCase().trim() === query.toLowerCase().trim();
-  if (exact) score += 8;
-  // Slightly prefer shorter, cleaner exercise names on ties
+  if (exact) score += 10;
   score -= Math.max(0, nTokens.size - qTokens.length) * 0.25;
   return score;
 }
@@ -135,9 +154,11 @@ async function resolveOne(entry) {
         continue;
       }
 
-      const ranked = [...list].sort(
-        (a, b) => scoreCandidate(query, b) - scoreCandidate(query, a)
-      );
+      const ranked = [...list]
+        .map((item) => ({ item, score: scoreCandidate(query, item) }))
+        .filter((x) => x.score > -50)
+        .sort((a, b) => b.score - a.score)
+        .map((x) => x.item);
 
       for (const candidate of ranked.slice(0, 4)) {
         const primaryUrl = candidate.gifUrl;
@@ -168,13 +189,24 @@ async function resolveOne(entry) {
   return null;
 }
 
+const FORCE_REFRESH_IDS = new Set([
+  'hip_thrust',
+  'face_pull',
+  'overhead_press',
+  'standing_calf_raise',
+  'preacher_curl',
+  'chin_up_weighted',
+  'pull_up_weighted',
+  'dips_weighted',
+]);
+
 async function main() {
   let mediaMap = {};
   try {
     const existingRaw = await fs.readFile(OUT_FILE, 'utf8');
     mediaMap = JSON.parse(existingRaw);
-    if (mediaMap.hip_thrust?.matchedName?.includes('thruster')) {
-      delete mediaMap.hip_thrust;
+    for (const id of FORCE_REFRESH_IDS) {
+      delete mediaMap[id];
     }
   } catch {
     mediaMap = {};

@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import { formatRestLabel } from '@/utils/formatters';
 import { BottomSheetModal } from '@/components/ui/BottomSheetModal';
@@ -27,7 +28,9 @@ const ITEM_HEIGHT = 44;
 const VISIBLE_ITEMS = 5;
 const PAD_HEIGHT = ITEM_HEIGHT * Math.floor(VISIBLE_ITEMS / 2);
 
-const REST_STEPS: number[] = [0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240, 270, 300];
+const REST_STEPS: number[] = [
+  0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240, 270, 300,
+];
 
 export function RestTimerWheelSheet({
   visible,
@@ -37,6 +40,7 @@ export function RestTimerWheelSheet({
   onClose,
 }: RestTimerWheelSheetProps) {
   const { colors } = useTheme();
+  const { t, language } = useTranslation();
   const scrollRef = useRef<ScrollView>(null);
 
   const initialIdx = useMemo(() => {
@@ -53,50 +57,48 @@ export function RestTimerWheelSheet({
   }, [currentSeconds]);
 
   const [selectedIdx, setSelectedIdx] = useState(initialIdx);
+  const selectedRef = useRef(initialIdx);
+  selectedRef.current = selectedIdx;
 
   useEffect(() => {
     if (visible) {
       setSelectedIdx(initialIdx);
-      const t = setTimeout(() => {
-        (scrollRef.current as unknown as { scrollTo?: (opts: { y: number; animated: boolean }) => void })?.scrollTo?.({
-          y: initialIdx * ITEM_HEIGHT,
-          animated: false,
-        });
+      const timer = setTimeout(() => {
+        (scrollRef.current as unknown as {
+          scrollTo?: (opts: { y: number; animated: boolean }) => void;
+        })?.scrollTo?.({ y: initialIdx * ITEM_HEIGHT, animated: false });
       }, 60);
-      return () => clearTimeout(t);
+      return () => clearTimeout(timer);
     }
   }, [visible, initialIdx]);
 
-  const syncIndex = (y: number) => {
-    const idx = Math.max(0, Math.min(REST_STEPS.length - 1, Math.round(y / ITEM_HEIGHT)));
-    if (idx !== selectedIdx) {
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const idx = Math.max(
+      0,
+      Math.min(REST_STEPS.length - 1, Math.round(e.nativeEvent.contentOffset.y / ITEM_HEIGHT))
+    );
+    if (idx !== selectedRef.current) {
       setSelectedIdx(idx);
       hapticSelection();
     }
   };
 
-  const handleScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    syncIndex(e.nativeEvent.contentOffset.y);
-  };
-
   const handleTapItem = (idx: number) => {
     setSelectedIdx(idx);
     hapticSelection();
-    (scrollRef.current as unknown as { scrollTo?: (opts: { y: number; animated: boolean }) => void })?.scrollTo?.({
-      y: idx * ITEM_HEIGHT,
-      animated: true,
-    });
+    (scrollRef.current as unknown as {
+      scrollTo?: (opts: { y: number; animated: boolean }) => void;
+    })?.scrollTo?.({ y: idx * ITEM_HEIGHT, animated: true });
   };
 
   return (
     <BottomSheetModal
       visible={visible}
-      title="Rest Timer"
+      title={t.restTimer.title}
       subtitle={exerciseName}
       onClose={onClose}
     >
       <View style={styles.wheelContainer}>
-        {/* Centered highlight pill */}
         <View
           pointerEvents="none"
           style={[
@@ -110,8 +112,9 @@ export function RestTimerWheelSheet({
           showsVerticalScrollIndicator={false}
           snapToInterval={ITEM_HEIGHT}
           decelerationRate="fast"
-          onMomentumScrollEnd={handleScrollEnd}
-          onScrollEndDrag={handleScrollEnd}
+          scrollEventThrottle={16}
+          onScroll={handleScroll}
+          onMomentumScrollEnd={handleScroll}
           contentContainerStyle={{ paddingVertical: PAD_HEIGHT }}
           style={{ height: ITEM_HEIGHT * VISIBLE_ITEMS }}
         >
@@ -119,13 +122,9 @@ export function RestTimerWheelSheet({
             const dist = Math.abs(idx - selectedIdx);
             const isActive = dist === 0;
             const opacity = isActive ? 1 : dist === 1 ? 0.55 : 0.25;
-            const label = sec === 0 ? 'Off' : formatRestLabel(sec);
+            const label = sec === 0 ? t.common.off : formatRestLabel(sec, language);
             return (
-              <Pressable
-                key={sec}
-                onPress={() => handleTapItem(idx)}
-                style={styles.item}
-              >
+              <Pressable key={sec} onPress={() => handleTapItem(idx)} style={styles.item}>
                 <Text
                   style={[
                     styles.itemText,
@@ -154,18 +153,14 @@ export function RestTimerWheelSheet({
         }}
         style={[styles.doneBtn, { backgroundColor: colors.accent }]}
       >
-        <Text style={styles.doneText}>Done</Text>
+        <Text style={styles.doneText}>{t.common.done}</Text>
       </AnimatedPressable>
     </BottomSheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  wheelContainer: {
-    position: 'relative',
-    marginVertical: 8,
-    justifyContent: 'center',
-  },
+  wheelContainer: { position: 'relative', marginVertical: 8, justifyContent: 'center' },
   highlightBand: {
     position: 'absolute',
     left: 4,
@@ -175,23 +170,8 @@ const styles = StyleSheet.create({
     borderRadius: RADII.input,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  item: {
-    height: ITEM_HEIGHT,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  itemText: {
-    letterSpacing: -0.2,
-  },
-  doneBtn: {
-    marginTop: 10,
-    paddingVertical: 14,
-    borderRadius: RADII.input,
-    alignItems: 'center',
-  },
-  doneText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
+  item: { height: ITEM_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  itemText: { letterSpacing: -0.2 },
+  doneBtn: { marginTop: 10, paddingVertical: 14, borderRadius: RADII.input, alignItems: 'center' },
+  doneText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', includeFontPadding: false },
 });

@@ -34,11 +34,6 @@
     "gifUrl": "https://static.exercisedb.dev/media/eZyBC3j.gif",
     "matchedName": "barbell bent over row"
   },
-  "overhead_press": {
-    "exerciseDbId": "kTbSH9h",
-    "gifUrl": "https://static.exercisedb.dev/media/kTbSH9h.gif",
-    "matchedName": "barbell seated overhead press"
-  },
   "lateral_raise": {
     "exerciseDbId": "DsgkuIt",
     "gifUrl": "https://static.exercisedb.dev/media/DsgkuIt.gif",
@@ -64,11 +59,6 @@
     "gifUrl": "https://static.exercisedb.dev/media/25GPyDY.gif",
     "matchedName": "barbell curl"
   },
-  "preacher_curl": {
-    "exerciseDbId": "jivWf8n",
-    "gifUrl": "https://static.exercisedb.dev/media/jivWf8n.gif",
-    "matchedName": "dumbbell preacher curl"
-  },
   "tricep_pushdown": {
     "exerciseDbId": "3ZflifB",
     "gifUrl": "https://static.exercisedb.dev/media/3ZflifB.gif",
@@ -78,11 +68,6 @@
     "exerciseDbId": "RRWFUcw",
     "gifUrl": "https://static.exercisedb.dev/media/RRWFUcw.gif",
     "matchedName": "dumbbell lunge"
-  },
-  "standing_calf_raise": {
-    "exerciseDbId": "bJYHBIN",
-    "gifUrl": "https://static.exercisedb.dev/media/bJYHBIN.gif",
-    "matchedName": "bodyweight standing calf raise"
   },
   "seated_calf_raise": {
     "exerciseDbId": "ipvgBnC",
@@ -118,11 +103,6 @@
     "exerciseDbId": "BJ0Hz5L",
     "gifUrl": "https://static.exercisedb.dev/media/BJ0Hz5L.gif",
     "matchedName": "dumbbell bent over row"
-  },
-  "face_pull": {
-    "exerciseDbId": "RVwzP10",
-    "gifUrl": "https://static.exercisedb.dev/media/RVwzP10.gif",
-    "matchedName": "cable pulldown"
   },
   "incline_db_curl": {
     "exerciseDbId": "RaflbWD",
@@ -174,11 +154,6 @@
     "gifUrl": "https://static.exercisedb.dev/media/my33uHU.gif",
     "matchedName": "Machine Leg Extension"
   },
-  "hip_thrust": {
-    "exerciseDbId": "f7Y9eDZ",
-    "gifUrl": "https://static.exercisedb.dev/media/f7Y9eDZ.gif",
-    "matchedName": "barbell thruster"
-  },
   "hack_squat": {
     "exerciseDbId": "Qa55kX1",
     "gifUrl": "https://static.exercisedb.dev/media/Qa55kX1.gif",
@@ -213,5 +188,45 @@
     "exerciseDbId": "VBAWRPG",
     "gifUrl": "https://static.exercisedb.dev/media/VBAWRPG.gif",
     "matchedName": "weighted front plank"
+  },
+  "dips_weighted": {
+    "exerciseDbId": "PAgTVaK",
+    "gifUrl": "https://static.exercisedb.dev/media/PAgTVaK.gif",
+    "matchedName": "assisted chest dip (kneeling)"
+  },
+  "chin_up_weighted": {
+    "exerciseDbId": "HMzLjXx",
+    "gifUrl": "https://static.exercisedb.dev/media/HMzLjXx.gif",
+    "matchedName": "weighted pull-up"
+  },
+  "pull_up_weighted": {
+    "exerciseDbId": "HMzLjXx",
+    "gifUrl": "https://static.exercisedb.dev/media/HMzLjXx.gif",
+    "matchedName": "weighted pull-up"
+  },
+  "face_pull": {
+    "exerciseDbId": "Ln9iTbU",
+    "gifUrl": "https://static.exercisedb.dev/media/Ln9iTbU.gif",
+    "matchedName": "barbell rear delt raise"
+  },
+  "overhead_press": {
+    "exerciseDbId": "Kyd9Rz5",
+    "gifUrl": "https://static.exercisedb.dev/media/Kyd9Rz5.gif",
+    "matchedName": "barbell standing wide military press"
+  },
+  "preacher_curl": {
+    "exerciseDbId": "qOgPVf6",
+    "gifUrl": "https://static.exercisedb.dev/media/qOgPVf6.gif",
+    "matchedName": "barbell preacher curl"
+  },
+  "hip_thrust": {
+    "exerciseDbId": "qKBpF7I",
+    "gifUrl": "https://static.exercisedb.dev/media/qKBpF7I.gif",
+    "matchedName": "barbell glute bridge"
+  },
+  "standing_calf_raise": {
+    "exerciseDbId": "yl2IYyy",
+    "gifUrl": "https://static.exercisedb.dev/media/yl2IYyy.gif",
+    "matchedName": "cable standing calf raise"
   }
 }

@@ -4,15 +4,23 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, Edit3, Play, Timer } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
-import { EXERCISE_MAP } from '@/data/exercises';
+import { getExerciseById } from '@/data/exercises';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import { calcWorkoutReps, SeriesPoint } from '@/utils/calculations';
-import { displayWeightNum, formatRestLabel, formatShortDate, formatWeightCompact } from '@/utils/formatters';
+import {
+  displayWeightNum,
+  formatDurationInput,
+  formatRestLabel,
+  formatShortDate,
+  formatWeightCompact,
+} from '@/utils/formatters';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { ProgressLineChart } from '@/components/charts/ProgressLineChart';
 import { ExerciseVisual } from '@/components/exercise/ExerciseVisual';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { ActiveWorkoutConflictSheet } from '@/components/workout/ActiveWorkoutConflictSheet';
 
 type MetricMode = 'volume' | 'duration' | 'reps';
 
@@ -20,13 +28,17 @@ export default function RoutineDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
+  const { t, language, fmt } = useTranslation();
+
   const routines = useAppStore((s) => s.routines);
   const completedWorkouts = useAppStore((s) => s.completedWorkouts);
   const customExercises = useAppStore((s) => s.customExercises);
+  const hasActiveWorkout = useAppStore((s) => Boolean(s.activeWorkout));
   const unit = useAppStore((s) => s.settings.weightUnit);
   const startWorkoutFromRoutine = useAppStore((s) => s.startWorkoutFromRoutine);
 
   const [metric, setMetric] = useState<MetricMode>('volume');
+  const [conflictOpen, setConflictOpen] = useState(false);
 
   const routine = routines.find((r) => r.id === id);
 
@@ -39,7 +51,7 @@ export default function RoutineDetailScreen() {
         if (metric === 'volume') {
           const val = Math.round(displayWeightNum(w.totalVolumeKg, unit));
           return {
-            xLabel: formatShortDate(w.completedAt),
+            xLabel: formatShortDate(w.completedAt, language),
             value: val,
             dateIso: w.completedAt,
             detailLabel: `${val} ${unit}`,
@@ -48,21 +60,21 @@ export default function RoutineDetailScreen() {
         if (metric === 'duration') {
           const mins = Math.round(w.durationSeconds / 60);
           return {
-            xLabel: formatShortDate(w.completedAt),
+            xLabel: formatShortDate(w.completedAt, language),
             value: mins,
             dateIso: w.completedAt,
-            detailLabel: `${mins} min`,
+            detailLabel: `${mins} ${t.common.min}`,
           };
         }
         const reps = calcWorkoutReps(w.exercises);
         return {
-          xLabel: formatShortDate(w.completedAt),
+          xLabel: formatShortDate(w.completedAt, language),
           value: reps,
           dateIso: w.completedAt,
-          detailLabel: `${reps} reps`,
+          detailLabel: `${reps} ${t.common.reps}`,
         };
       });
-  }, [routine, completedWorkouts, metric, unit]);
+  }, [routine, completedWorkouts, metric, unit, language, t.common.min, t.common.reps]);
 
   if (!routine) {
     return (
@@ -76,9 +88,17 @@ export default function RoutineDetailScreen() {
     );
   }
 
-  const handleStart = () => {
+  const startNow = () => {
     startWorkoutFromRoutine(routine.id);
     router.push('/active-workout');
+  };
+
+  const handleStart = () => {
+    if (hasActiveWorkout) {
+      setConflictOpen(true);
+      return;
+    }
+    startNow();
   };
 
   return (
@@ -102,10 +122,7 @@ export default function RoutineDetailScreen() {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <GlassCard style={styles.trendCard}>
           <View style={styles.trendHead}>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Routine Progress</Text>
-            <View style={[styles.tagPill, { backgroundColor: colors.accentSoft }]}>
-              <Text style={[styles.tagText, { color: colors.accent }]}>{routine.splitTag}</Text>
-            </View>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{t.routine.progress}</Text>
           </View>
 
           <ProgressLineChart
@@ -116,14 +133,18 @@ export default function RoutineDetailScreen() {
           />
 
           <View style={styles.pillRow}>
-            {(['volume', 'duration', 'reps'] as MetricMode[]).map((m) => {
-              const active = metric === m;
+            {([
+              { id: 'volume', label: t.profile.volume },
+              { id: 'duration', label: t.profile.duration },
+              { id: 'reps', label: t.profile.reps },
+            ] as const).map((m) => {
+              const active = metric === m.id;
               return (
                 <AnimatedPressable
-                  key={m}
+                  key={m.id}
                   haptic="selection"
                   pressScale={0.95}
-                  onPress={() => setMetric(m)}
+                  onPress={() => setMetric(m.id)}
                   style={[
                     styles.metricPill,
                     { backgroundColor: active ? colors.accent : colors.tertiarySurface },
@@ -135,7 +156,7 @@ export default function RoutineDetailScreen() {
                       { color: active ? '#FFFFFF' : colors.textSecondary },
                     ]}
                   >
-                    {m.charAt(0).toUpperCase() + m.slice(1)}
+                    {m.label}
                   </Text>
                 </AnimatedPressable>
               );
@@ -144,14 +165,13 @@ export default function RoutineDetailScreen() {
         </GlassCard>
 
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-          Exercises ({routine.exercises.length})
+          {fmt(t.routine.exercisesCount, { n: routine.exercises.length })}
         </Text>
 
         {routine.exercises.map((ex) => {
-          const def =
-            EXERCISE_MAP[ex.exerciseId] ??
-            customExercises.find((c) => c.id === ex.exerciseId);
+          const def = getExerciseById(ex.exerciseId, customExercises);
           if (!def) return null;
+          const isDur = def.trackingType === 'duration';
           return (
             <GlassCard key={ex.id} style={styles.exCard}>
               <Pressable
@@ -160,24 +180,36 @@ export default function RoutineDetailScreen() {
                 }
                 style={styles.exHead}
               >
-                <ExerciseVisual exercise={def} size="thumbnail" playing={false} />
+                <ExerciseVisual exercise={def} size="thumbnail" circular playing={false} />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.exName, { color: colors.accent }]}>{def.name}</Text>
                   <View style={styles.restRow}>
                     <Timer size={12} color={colors.textTertiary} />
                     <Text style={[styles.restText, TYPOGRAPHY.tabularNums, { color: colors.textSecondary }]}>
-                      Rest: {ex.restSeconds > 0 ? formatRestLabel(ex.restSeconds) : 'Off'}
+                      {t.restTimer.label}: {formatRestLabel(ex.restSeconds, language)}
                     </Text>
                   </View>
                 </View>
               </Pressable>
 
               <View style={styles.tableHead}>
-                <Text style={[styles.colHead, { width: 38, color: colors.textTertiary }]}>SET</Text>
-                <Text style={[styles.colHead, { flex: 1, color: colors.textTertiary }]}>
-                  {unit.toUpperCase()}
+                <Text style={[styles.colHead, { width: 38, color: colors.textTertiary }]}>
+                  {t.active.setCol}
                 </Text>
-                <Text style={[styles.colHead, { flex: 1, color: colors.textTertiary }]}>REPS</Text>
+                {isDur ? (
+                  <Text style={[styles.colHead, { flex: 1, color: colors.textTertiary }]}>
+                    {t.active.timeCol}
+                  </Text>
+                ) : (
+                  <>
+                    <Text style={[styles.colHead, { flex: 1, color: colors.textTertiary }]}>
+                      {unit.toUpperCase()}
+                    </Text>
+                    <Text style={[styles.colHead, { flex: 1, color: colors.textTertiary }]}>
+                      {t.active.repsCol}
+                    </Text>
+                  </>
+                )}
               </View>
 
               {ex.sets.map((st, idx) => (
@@ -191,12 +223,20 @@ export default function RoutineDetailScreen() {
                   <Text style={[styles.setIdx, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
                     {st.setType === 'N' ? idx + 1 : st.setType}
                   </Text>
-                  <Text style={[styles.setVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
-                    {st.targetWeight > 0 ? formatWeightCompact(st.targetWeight, unit) : 'BW'}
-                  </Text>
-                  <Text style={[styles.setVal, TYPOGRAPHY.tabularNums, { color: colors.textSecondary }]}>
-                    {st.targetRepRange || `${st.targetReps}`}
-                  </Text>
+                  {isDur ? (
+                    <Text style={[styles.setVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
+                      {formatDurationInput(st.targetDurationSeconds ?? 60)}
+                    </Text>
+                  ) : (
+                    <>
+                      <Text style={[styles.setVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
+                        {st.targetWeight > 0 ? formatWeightCompact(st.targetWeight, unit) : 'BW'}
+                      </Text>
+                      <Text style={[styles.setVal, TYPOGRAPHY.tabularNums, { color: colors.textSecondary }]}>
+                        {st.targetRepRange || `${st.targetReps}`}
+                      </Text>
+                    </>
+                  )}
                 </View>
               ))}
             </GlassCard>
@@ -211,9 +251,16 @@ export default function RoutineDetailScreen() {
           style={[styles.startBtn, { backgroundColor: colors.accent }]}
         >
           <Play size={16} color="#FFFFFF" fill="#FFFFFF" />
-          <Text style={styles.startText}>Start Routine</Text>
+          <Text style={styles.startText}>{t.workout.startRoutine}</Text>
         </AnimatedPressable>
       </View>
+
+      <ActiveWorkoutConflictSheet
+        visible={conflictOpen}
+        onResume={() => router.push('/active-workout')}
+        onStartNew={startNow}
+        onCancel={() => setConflictOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -234,11 +281,9 @@ const styles = StyleSheet.create({
   trendCard: { gap: 12 },
   trendHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardTitle: { fontSize: 16, fontWeight: '700' },
-  tagPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: RADII.full },
-  tagText: { fontSize: 11, fontWeight: '700' },
   pillRow: { flexDirection: 'row', gap: 8 },
   metricPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: RADII.full },
-  metricText: { fontSize: 12, fontWeight: '700' },
+  metricText: { fontSize: 12, fontWeight: '700', includeFontPadding: false },
   sectionTitle: { fontSize: 17, fontWeight: '700', marginTop: 4 },
   exCard: { gap: 8 },
   exHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -250,11 +295,7 @@ const styles = StyleSheet.create({
   setRow: { flexDirection: 'row', paddingVertical: 8, alignItems: 'center' },
   setIdx: { width: 38, textAlign: 'center', fontSize: 13, fontWeight: '700' },
   setVal: { flex: 1, textAlign: 'center', fontSize: 14, fontWeight: '600' },
-  footer: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
+  footer: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
   startBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -263,5 +304,5 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: RADII.input,
   },
-  startText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  startText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', includeFontPadding: false },
 });

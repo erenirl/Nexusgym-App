@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { CheckCircle2, ScanLine, X } from 'lucide-react-native';
@@ -19,11 +19,17 @@ export function QrScannerModal({ visible, memberId, onGranted, onClose }: QrScan
   const [permission, requestPermission] = useCameraPermissions();
   const [handled, setHandled] = useState(false);
   const [gateName, setGateName] = useState('Main Turnstile');
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (visible) {
       setHandled(false);
+    } else if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
     }
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
   }, [visible]);
 
   const handleCode = async (data: string) => {
@@ -33,7 +39,8 @@ export function QrScannerModal({ visible, memberId, onGranted, onClose }: QrScan
     setGateName(res.gateName);
     hapticSuccess();
     onGranted(res.gateName);
-    setTimeout(() => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
       onClose();
     }, 1200);
   };

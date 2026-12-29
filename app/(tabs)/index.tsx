@@ -12,21 +12,24 @@ import {
   ShieldCheck,
 } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
-import { EXERCISE_MAP } from '@/data/exercises';
+import { getExerciseLookup } from '@/data/exercises';
 import { useTheme } from '@/theme/ThemeContext';
-import { ALL_MUSCLES, MUSCLE_LABELS, RADII, TYPOGRAPHY } from '@/theme/tokens';
+import { useTranslation } from '@/i18n';
+import { ALL_MUSCLES, RADII, TYPOGRAPHY } from '@/theme/tokens';
 import { MuscleGroup } from '@/types';
 import {
   ActivityTimeframe,
   computeActivitySeries,
   computeMuscleRecovery,
-  computeStreakDays,
+  computeWeeklyStreak,
+  getRecoveryBand,
 } from '@/utils/calculations';
 import { formatRelativeDay, formatTime, getMondayIndex } from '@/utils/formatters';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { MuscleBodyMap } from '@/components/body/MuscleBodyMap';
 import { ProgressLineChart } from '@/components/charts/ProgressLineChart';
+import { ActiveWorkoutConflictSheet } from '@/components/workout/ActiveWorkoutConflictSheet';
 import { hapticLight, hapticSelection } from '@/utils/haptics';
 
 const TIMEFRAMES: ActivityTimeframe[] = ['Week', 'Month', '3 Months', '6 Months'];
@@ -34,8 +37,10 @@ const TIMEFRAMES: ActivityTimeframe[] = ['Week', 'Month', '3 Months', '6 Months'
 export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t, language, muscleLabel, fmt } = useTranslation();
   const completedWorkouts = useAppStore((s) => s.completedWorkouts);
   const routines = useAppStore((s) => s.routines);
+  const customExercises = useAppStore((s) => s.customExercises);
   const weeklyPlan = useAppStore((s) => s.weeklyPlan);
   const checkIns = useAppStore((s) => s.checkIns);
   const hasActiveWorkout = useAppStore((s) => Boolean(s.activeWorkout));
@@ -46,19 +51,25 @@ export default function HomeScreen() {
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(todayMonIdx);
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup>('chest');
   const [timeframe, setTimeframe] = useState<ActivityTimeframe>('Month');
+  const [pendingRoutineId, setPendingRoutineId] = useState<string | null | undefined>(null);
+
+  const exerciseLookup = useMemo(
+    () => getExerciseLookup(customExercises),
+    [customExercises]
+  );
 
   const recoveryMap = useMemo(
-    () => computeMuscleRecovery(completedWorkouts, EXERCISE_MAP),
-    [completedWorkouts]
+    () => computeMuscleRecovery(completedWorkouts, exerciseLookup),
+    [completedWorkouts, exerciseLookup]
   );
 
   const activitySeries = useMemo(
-    () => computeActivitySeries(completedWorkouts, timeframe),
-    [completedWorkouts, timeframe]
+    () => computeActivitySeries(completedWorkouts, timeframe, language),
+    [completedWorkouts, timeframe, language]
   );
 
   const streakWeeks = useMemo(
-    () => computeStreakDays(completedWorkouts),
+    () => computeWeeklyStreak(completedWorkouts),
     [completedWorkouts]
   );
 
@@ -77,12 +88,37 @@ export default function HomeScreen() {
   const latestCheckIn = checkIns[0];
   const totalMinutes = activitySeries.length > 0 ? activitySeries[activitySeries.length - 1].value : 0;
 
-  const handleLaunchRoutine = (routineId?: string) => {
+  const launchRoutineNow = (routineId?: string) => {
     hapticLight();
     if (routineId) startWorkoutFromRoutine(routineId);
-    else startEmptyWorkout('Quick Workout');
+    else startEmptyWorkout(t.workout.quickWorkoutName);
     router.push('/active-workout');
   };
+
+  const handleLaunchRoutine = (routineId?: string) => {
+    if (hasActiveWorkout) {
+      setPendingRoutineId(routineId ?? '__empty__');
+      return;
+    }
+    launchRoutineNow(routineId);
+  };
+
+  const selectedBand = getRecoveryBand(selectedRecovery.recoveryPct);
+  const selectedBarColor =
+    selectedBand === 'fatigued'
+      ? colors.recoveryFatigued
+      : selectedBand === 'recovering'
+      ? colors.recoveryRecovering
+      : colors.recoveryFresh;
+
+  const tfLabel = (tf: ActivityTimeframe) =>
+    tf === 'Week'
+      ? t.home.week
+      : tf === 'Month'
+      ? t.home.month
+      : tf === '3 Months'
+      ? t.home.threeMonths
+      : t.home.sixMonths;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.canvas }]} edges={['top']}>
@@ -96,9 +132,9 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={[styles.title, { color: colors.textPrimary }]}>Workouts</Text>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{t.home.title}</Text>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              Nexusgym Dashboard
+              {t.home.subtitle}
             </Text>
           </View>
           <View style={styles.headerPills}>
@@ -122,7 +158,7 @@ export default function HomeScreen() {
           >
             <ShieldCheck size={16} color={colors.success} />
             <Text style={[styles.checkInText, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
-              Last entry: {formatRelativeDay(latestCheckIn.timestamp)} {formatTime(latestCheckIn.timestamp)} · {latestCheckIn.method}
+              {t.home.lastEntry}: {formatRelativeDay(latestCheckIn.timestamp, language)} {formatTime(latestCheckIn.timestamp)} · {latestCheckIn.method}
             </Text>
             <ChevronRight size={15} color={colors.textTertiary} />
           </Pressable>
@@ -131,14 +167,14 @@ export default function HomeScreen() {
         {/* Your Plan — 7-day strip */}
         <GlassCard style={styles.sectionCard}>
           <View style={styles.cardHeader}>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Your plan</Text>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{t.home.yourPlan}</Text>
             {activeDay?.routineId ? (
               <Pressable
                 onPress={() => handleLaunchRoutine(activeDay.routineId)}
                 style={[styles.planStartPill, { backgroundColor: colors.accentSoft }]}
               >
                 <Text style={[styles.planStartText, { color: colors.accent }]}>
-                  Start {activeDay.label}
+                  {fmt(t.home.startPlan, { label: activeDay.label })}
                 </Text>
               </Pressable>
             ) : null}
@@ -168,7 +204,7 @@ export default function HomeScreen() {
                       { color: active ? 'rgba(255,255,255,0.8)' : colors.textTertiary },
                     ]}
                   >
-                    {d.shortDay}
+                    {t.weekdaysShort[d.dayIndex] ?? d.shortDay}
                   </Text>
                   <Text
                     style={[
@@ -196,29 +232,29 @@ export default function HomeScreen() {
 
         {/* Start a Workout Quick Actions */}
         <GlassCard style={styles.sectionCard}>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Start a Workout</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{t.home.startWorkout}</Text>
           <View style={styles.quickRow}>
             {[
               {
-                label: 'Strength',
+                label: activeDay?.routineId ? activeDay.label : t.home.quickStart,
                 icon: <Dumbbell size={20} color="#FFFFFF" />,
                 bg: colors.accent,
                 onPress: () => handleLaunchRoutine(activeDay?.routineId || routines[0]?.id),
               },
               {
-                label: 'Empty',
+                label: t.home.empty,
                 icon: <Plus size={22} color={colors.textPrimary} />,
                 bg: colors.tertiarySurface,
                 onPress: () => handleLaunchRoutine(undefined),
               },
               {
-                label: 'Routines',
+                label: t.home.routines,
                 icon: <Play size={18} color={colors.textPrimary} fill={colors.textPrimary} />,
                 bg: colors.tertiarySurface,
                 onPress: () => router.push('/(tabs)/workout'),
               },
               {
-                label: 'Check-In',
+                label: t.home.checkIn,
                 icon: <QrCode size={20} color={colors.textPrimary} />,
                 bg: colors.tertiarySurface,
                 onPress: () => router.push('/(tabs)/access'),
@@ -239,8 +275,8 @@ export default function HomeScreen() {
         {/* Muscle Recovery Interactive Heatmap (image3) */}
         <GlassCard style={styles.sectionCard}>
           <View style={styles.cardHeader}>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Muscle Recovery</Text>
-            <Text style={[styles.hintTiny, { color: colors.textTertiary }]}>Tap a muscle</Text>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{t.home.muscleRecovery}</Text>
+            <Text style={[styles.hintTiny, { color: colors.textTertiary }]}>{t.home.tapMuscle}</Text>
           </View>
 
           <View style={styles.bodyMapWrap}>
@@ -285,7 +321,7 @@ export default function HomeScreen() {
                       { color: active ? '#FFFFFF' : colors.textPrimary },
                     ]}
                   >
-                    {MUSCLE_LABELS[m]} {Math.round(rec.recoveryPct)}%
+                    {muscleLabel(m)} {Math.round(rec.recoveryPct)}%
                   </Text>
                 </Pressable>
               );
@@ -300,12 +336,12 @@ export default function HomeScreen() {
           >
             <View style={styles.recoveryDetailTop}>
               <Text style={[styles.recoveryMuscleName, { color: colors.textPrimary }]}>
-                {MUSCLE_LABELS[selectedMuscle]}
+                {muscleLabel(selectedMuscle)}
               </Text>
               <Text style={[styles.recoveryDays, TYPOGRAPHY.tabularNums, { color: colors.textSecondary }]}>
                 {selectedRecovery.daysToFull > 0
-                  ? `Back to 100% · ${selectedRecovery.daysToFull.toFixed(1)} days`
-                  : 'Fully recovered · Ready'}
+                  ? fmt(t.home.backToFull, { days: selectedRecovery.daysToFull.toFixed(1) })
+                  : t.home.fullyRecovered}
               </Text>
             </View>
             <View style={styles.recoveryBarRow}>
@@ -318,14 +354,7 @@ export default function HomeScreen() {
                     styles.recoveryFill,
                     {
                       width: `${selectedRecovery.recoveryPct}%`,
-                      backgroundColor:
-                        selectedRecovery.recoveryPct < 48
-                          ? colors.recoveryFatigued
-                          : selectedRecovery.recoveryPct < 70
-                          ? colors.recoveryModerate
-                          : selectedRecovery.recoveryPct < 88
-                          ? colors.recoveryRecovering
-                          : colors.recoveryFresh,
+                      backgroundColor: selectedBarColor,
                     },
                   ]}
                 />
@@ -333,9 +362,9 @@ export default function HomeScreen() {
             </View>
             <View style={styles.legendRow}>
               {[
-                { label: 'Fatigued', color: colors.recoveryFatigued },
-                { label: 'Recovering', color: colors.recoveryRecovering },
-                { label: 'Fresh', color: colors.recoveryFresh },
+                { label: t.home.fatigued, color: colors.recoveryFatigued },
+                { label: t.home.recovering, color: colors.recoveryRecovering },
+                { label: t.home.fresh, color: colors.recoveryFresh },
               ].map((l) => (
                 <View key={l.label} style={styles.legendItem}>
                   <View style={[styles.legendDot, { backgroundColor: l.color }]} />
@@ -351,9 +380,9 @@ export default function HomeScreen() {
         {/* Lift Tracker Quick List */}
         <GlassCard style={styles.sectionCard}>
           <View style={styles.cardHeader}>
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Lift Tracker</Text>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{t.home.liftTracker}</Text>
             <Pressable onPress={() => router.push('/(tabs)/workout')}>
-              <Text style={[styles.linkText, { color: colors.accent }]}>All Routines</Text>
+              <Text style={[styles.linkText, { color: colors.accent }]}>{t.home.allRoutines}</Text>
             </Pressable>
           </View>
           <View style={styles.routineList}>
@@ -373,7 +402,7 @@ export default function HomeScreen() {
                 >
                   <Text style={[styles.routineName, { color: colors.textPrimary }]}>{rt.name}</Text>
                   <Text style={[styles.routineSub, TYPOGRAPHY.tabularNums, { color: colors.textSecondary }]}>
-                    {rt.exercises.length} exercises · {rt.splitTag}
+                    {rt.exercises.length} {t.common.exercises}
                   </Text>
                 </Pressable>
                 <AnimatedPressable
@@ -381,7 +410,7 @@ export default function HomeScreen() {
                   onPress={() => handleLaunchRoutine(rt.id)}
                   style={[styles.startSmallBtn, { backgroundColor: colors.accent }]}
                 >
-                  <Text style={styles.startSmallText}>Start</Text>
+                  <Text style={styles.startSmallText}>{t.common.start}</Text>
                 </AnimatedPressable>
               </View>
             ))}
@@ -392,9 +421,9 @@ export default function HomeScreen() {
         <GlassCard style={styles.sectionCard}>
           <View style={styles.cardHeader}>
             <View>
-              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Activity Graph</Text>
+              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{t.home.activityGraph}</Text>
               <Text style={[styles.activityStat, TYPOGRAPHY.tabularNums, { color: colors.textSecondary }]}>
-                {Math.floor(totalMinutes / 60)}h {totalMinutes % 60}m cumulative duration
+                {fmt(t.home.cumulativeDuration, { h: Math.floor(totalMinutes / 60), m: totalMinutes % 60 })}
               </Text>
             </View>
           </View>
@@ -417,7 +446,7 @@ export default function HomeScreen() {
                       { color: active ? colors.textPrimary : colors.textSecondary },
                     ]}
                   >
-                    {tf}
+                    {tfLabel(tf)}
                   </Text>
                 </Pressable>
               );
@@ -427,6 +456,15 @@ export default function HomeScreen() {
           <ProgressLineChart points={activitySeries} height={170} unitSuffix="m" showArea />
         </GlassCard>
       </ScrollView>
+
+      <ActiveWorkoutConflictSheet
+        visible={pendingRoutineId !== null}
+        onResume={() => router.push('/active-workout')}
+        onStartNew={() => {
+          launchRoutineNow(pendingRoutineId === '__empty__' ? undefined : pendingRoutineId ?? undefined);
+        }}
+        onCancel={() => setPendingRoutineId(null)}
+      />
     </SafeAreaView>
   );
 }

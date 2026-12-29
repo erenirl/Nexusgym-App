@@ -10,6 +10,7 @@ import Svg, {
   Text as SvgText,
 } from 'react-native-svg';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { SeriesPoint } from '@/utils/calculations';
 import { TYPOGRAPHY } from '@/theme/tokens';
 
@@ -29,6 +30,7 @@ export function ProgressLineChart({
   onSelectPoint,
 }: ProgressLineChartProps) {
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const [width, setWidth] = useState(320);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
 
@@ -41,7 +43,7 @@ export function ProgressLineChart({
     return (
       <View style={[styles.empty, { height }]}>
         <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-          Log workouts to unlock this trend chart.
+          {t.profile.emptyChart}
         </Text>
       </View>
     );

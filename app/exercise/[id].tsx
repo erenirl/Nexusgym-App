@@ -25,10 +25,12 @@ import {
   Share2,
   Trophy,
 } from 'lucide-react-native';
-import { EXERCISE_MAP } from '@/data/exercises';
+import { Platform } from 'react-native';
+import { getExerciseById } from '@/data/exercises';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/ThemeContext';
-import { MUSCLE_LABELS, RADII, TYPOGRAPHY } from '@/theme/tokens';
+import { useTranslation } from '@/i18n';
+import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import { SPRING_SNAPPY } from '@/theme/motion';
 import {
   ChartTimeframe,
@@ -63,17 +65,18 @@ export default function ExerciseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { width: winWidth } = useWindowDimensions();
   const { colors } = useTheme();
+  const { t, language, muscleLabel, fmt } = useTranslation();
   const completedWorkouts = useAppStore((s) => s.completedWorkouts);
   const customExercises = useAppStore((s) => s.customExercises);
   const unit = useAppStore((s) => s.settings.weightUnit);
 
-  const pageWidth = Math.min(winWidth, 430);
+  const pageWidth = Platform.OS === 'web' ? Math.min(winWidth, 430) : winWidth;
   const prCardWidth = Math.max(240, pageWidth - 62);
 
   const exercise =
-    EXERCISE_MAP[id ?? 'chin_up'] ??
-    customExercises.find((e) => e.id === id) ??
-    EXERCISE_MAP.chin_up;
+    getExerciseById(id ?? 'chin_up', customExercises) ??
+    getExerciseById('chin_up', customExercises)!;
+  const isDuration = exercise.trackingType === 'duration';
 
   const pagerRef = useRef<ScrollView>(null);
   const [activeTabIdx, setActiveTabIdx] = useState(0);
@@ -104,13 +107,30 @@ export default function ExerciseDetailScreen() {
   const currentYear = new Date().getFullYear();
 
   const series = useMemo(
-    () => computeExerciseSeries(exercise.id, completedWorkouts, metric, timeframe, unit),
-    [exercise.id, completedWorkouts, metric, timeframe, unit]
+    () =>
+      computeExerciseSeries(
+        exercise.id,
+        completedWorkouts,
+        metric,
+        timeframe,
+        unit,
+        language,
+        isDuration
+      ),
+    [exercise.id, completedWorkouts, metric, timeframe, unit, language, isDuration]
   );
 
   const allTimePRs = useMemo(
-    () => computeExercisePRs(exercise.id, completedWorkouts, unit, exercise.isBodyweight),
-    [exercise.id, completedWorkouts, unit, exercise.isBodyweight]
+    () =>
+      computeExercisePRs(
+        exercise.id,
+        completedWorkouts,
+        unit,
+        exercise.isBodyweight,
+        undefined,
+        isDuration
+      ),
+    [exercise.id, completedWorkouts, unit, exercise.isBodyweight, isDuration]
   );
 
   const yearPRs = useMemo(
@@ -120,9 +140,10 @@ export default function ExerciseDetailScreen() {
         completedWorkouts,
         unit,
         exercise.isBodyweight,
-        currentYear
+        currentYear,
+        isDuration
       ),
-    [exercise.id, completedWorkouts, unit, exercise.isBodyweight, currentYear]
+    [exercise.id, completedWorkouts, unit, exercise.isBodyweight, currentYear, isDuration]
   );
 
   const historySessions = useMemo(
@@ -157,19 +178,27 @@ export default function ExerciseDetailScreen() {
     if (idx >= 0 && idx < TABS.length) setActiveTabIdx(idx);
   };
 
+  const tabLabels = [t.exerciseDetail.summary, t.exerciseDetail.history, t.exerciseDetail.howTo];
+  const metricLabels: Record<ExerciseMetric, string> = {
+    heaviest_weight: t.exerciseDetail.heaviestWeight,
+    est_1rm: t.exerciseDetail.est1rm,
+    most_reps: t.exerciseDetail.mostReps,
+    session_volume: t.exerciseDetail.sessionVolume,
+  };
+
   const prCards = [
-    { key: 'all', title: 'All time', subtitle: 'Lifetime Personal Records', prs: allTimePRs },
-    { key: 'year', title: String(currentYear), subtitle: `Best records in ${currentYear}`, prs: yearPRs },
+    { key: 'all', title: t.exerciseDetail.allTime, subtitle: t.exerciseDetail.lifetimeSub, prs: allTimePRs },
+    { key: 'year', title: String(currentYear), subtitle: fmt(t.exerciseDetail.yearSub, { y: currentYear }), prs: yearPRs },
   ];
 
   const equipTip =
     exercise.equipment === 'Barbell'
-      ? 'Log the total weight on the bar — including the 20 kg (45 lb) barbell plus both sides of plates. Warm-up sets are excluded from PR tracking.'
+      ? t.exerciseDetail.barbellTip
       : exercise.equipment === 'Dumbbell'
-      ? 'Log the combined weight of both dumbbells or stay consistent with per-hand weight. Nexusgym compares each set to your exact PREVIOUS session.'
+      ? t.exerciseDetail.dumbbellTip
       : exercise.equipment === 'Bodyweight'
-      ? 'Leave weight at BW (0) for standard bodyweight reps, or enter added plate/belt load to track weighted progressions.'
-      : `Log the pin or stack resistance shown on the ${exercise.equipment.toLowerCase()} machine to maintain consistent progressive overload tracking.`;
+      ? t.exerciseDetail.bodyweightTip
+      : fmt(t.exerciseDetail.machineTip, { eq: exercise.equipment.toLowerCase() });
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.canvas }]} edges={['top']}>
@@ -212,7 +241,7 @@ export default function ExerciseDetailScreen() {
                   { color: active ? colors.accent : colors.textSecondary },
                 ]}
               >
-                {t}
+                {tabLabels[idx]}
               </Text>
             </Pressable>
           );
@@ -246,7 +275,7 @@ export default function ExerciseDetailScreen() {
             <ExerciseVisual
               exercise={exercise}
               size="hero"
-              playing={playing}
+              playing={playing && activeTabIdx === 0}
               showPlayToggle
               onTogglePlay={() => setPlaying((v) => !v)}
             />
@@ -255,16 +284,16 @@ export default function ExerciseDetailScreen() {
           <View style={styles.titleBlock}>
             <Text style={[styles.exTitle, { color: colors.textPrimary }]}>{exercise.name}</Text>
             <Text style={[styles.muscleLine, { color: colors.textSecondary }]}>
-              Primary:{' '}
+              {t.exerciseDetail.primary}:{' '}
               <Text style={{ color: colors.musclePrimary, fontWeight: '600' }}>
-                {exercise.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
+                {exercise.primaryMuscles.map(muscleLabel).join(', ')}
               </Text>
             </Text>
             {exercise.secondaryMuscles.length > 0 && (
               <Text style={[styles.muscleLine, { color: colors.textSecondary }]}>
-                Secondary:{' '}
+                {t.exerciseDetail.secondary}:{' '}
                 <Text style={{ color: colors.muscleSecondary, fontWeight: '600' }}>
-                  {exercise.secondaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
+                  {exercise.secondaryMuscles.map(muscleLabel).join(', ')}
                 </Text>
               </Text>
             )}
@@ -281,7 +310,7 @@ export default function ExerciseDetailScreen() {
           >
             <Info size={16} color={colors.accent} />
             <Text style={[styles.infoRowText, { color: colors.textPrimary }]}>
-              How to log {exercise.equipment.toLowerCase()} exercises
+              {fmt(t.exerciseDetail.howToLog, { eq: exercise.equipment.toLowerCase() })}
             </Text>
           </AnimatedPressable>
 
@@ -339,7 +368,7 @@ export default function ExerciseDetailScreen() {
                         { color: active ? '#FFFFFF' : colors.textPrimary },
                       ]}
                     >
-                      {m.label}
+                      {metricLabels[m.id]}
                     </Text>
                   </AnimatedPressable>
                 );
@@ -351,7 +380,9 @@ export default function ExerciseDetailScreen() {
           <View style={styles.prSection}>
             <View style={styles.prHeader}>
               <Trophy size={16} color={colors.gold} />
-              <Text style={[styles.prTitle, { color: colors.textPrimary }]}>Personal Records</Text>
+              <Text style={[styles.prTitle, { color: colors.textPrimary }]}>
+                {t.exerciseDetail.personalRecords}
+              </Text>
             </View>
             <ScrollView
               horizontal
@@ -465,7 +496,7 @@ export default function ExerciseDetailScreen() {
             <ExerciseVisual
               exercise={exercise}
               size="hero"
-              playing={playing}
+              playing={playing && activeTabIdx === 2}
               showPlayToggle
               onTogglePlay={() => setPlaying((v) => !v)}
             />

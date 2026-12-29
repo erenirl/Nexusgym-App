@@ -17,20 +17,23 @@ import { MuscleBodyMap } from '@/components/body/MuscleBodyMap';
 interface ExerciseVisualProps {
   exercise: ExerciseDefinition;
   size?: 'thumbnail' | 'hero';
+  circular?: boolean;
   playing?: boolean;
   showPlayToggle?: boolean;
   onTogglePlay?: () => void;
 }
 
-export function ExerciseVisual({
+export const ExerciseVisual = React.memo(function ExerciseVisual({
   exercise,
   size = 'hero',
+  circular = false,
   playing = true,
   showPlayToggle = false,
   onTogglePlay,
 }: ExerciseVisualProps) {
   const { isDark } = useTheme();
   const [gifUrl, setGifUrl] = useState<string | null>(exercise.gifUrl ?? null);
+  const [resolving, setResolving] = useState(!exercise.gifUrl);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const pulse = useSharedValue(0.4);
@@ -42,14 +45,17 @@ export function ExerciseVisual({
 
     if (exercise.gifUrl) {
       setGifUrl(exercise.gifUrl);
+      setResolving(false);
       return () => {
         mounted = false;
       };
     }
 
     setGifUrl(null);
+    setResolving(true);
     resolveExerciseGif(exercise).then((url) => {
       if (!mounted) return;
+      setResolving(false);
       if (url) setGifUrl(url);
       else setFailed(true);
     });
@@ -60,35 +66,37 @@ export function ExerciseVisual({
   }, [exercise.id, exercise.gifUrl]);
 
   useEffect(() => {
-    if (!loaded && !failed) {
+    if ((resolving || !loaded) && !failed) {
       pulse.value = withRepeat(withTiming(0.85, { duration: 750 }), -1, true);
     } else {
       cancelAnimation(pulse);
     }
     return () => cancelAnimation(pulse);
-  }, [loaded, failed, pulse]);
+  }, [resolving, loaded, failed, pulse]);
 
   const skeletonStyle = useAnimatedStyle(() => ({
     opacity: pulse.value,
   }));
 
   const isHero = size === 'hero';
-  const borderColor = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.06)';
-  const showFallback = failed || (!gifUrl && !loaded);
+  const borderColor = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)';
+  const showFallback = failed || (!resolving && !gifUrl);
 
   return (
     <View
       style={[
         styles.frame,
-        isHero ? styles.heroFrame : styles.thumbFrame,
+        isHero
+          ? styles.heroFrame
+          : circular
+          ? styles.circleThumbFrame
+          : styles.thumbFrame,
         { borderColor },
       ]}
     >
       {gifUrl && !failed ? (
         <>
-          {!loaded && (
-            <Animated.View style={[styles.skeleton, skeletonStyle]} />
-          )}
+          {!loaded && <Animated.View style={[styles.skeleton, skeletonStyle]} />}
           <Image
             source={{ uri: gifUrl }}
             style={StyleSheet.absoluteFill}
@@ -100,7 +108,6 @@ export function ExerciseVisual({
             onError={() => setFailed(true)}
             accessibilityLabel={`${exercise.name} demonstration`}
           />
-          {/* On Web, browsers auto-loop GIF <img> tags, so show a clean frosted paused state */}
           {Platform.OS === 'web' && isHero && !playing && loaded && (
             <Pressable
               onPress={onTogglePlay}
@@ -113,6 +120,8 @@ export function ExerciseVisual({
             </Pressable>
           )}
         </>
+      ) : resolving && !failed ? (
+        <Animated.View style={[styles.skeleton, skeletonStyle]} />
       ) : showFallback ? (
         <View style={styles.fallbackWrap}>
           <MuscleBodyMap
@@ -141,7 +150,7 @@ export function ExerciseVisual({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   frame: {
@@ -162,6 +171,12 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 10,
+    padding: 2,
+  },
+  circleThumbFrame: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     padding: 2,
   },
   skeleton: {

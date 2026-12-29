@@ -4,8 +4,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, BookmarkPlus, Repeat, Trophy } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
-import { EXERCISE_MAP } from '@/data/exercises';
+import { getExerciseLookup } from '@/data/exercises';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import { getTrainedMusclesForExercises } from '@/utils/calculations';
 import {
@@ -16,27 +17,36 @@ import {
 } from '@/utils/formatters';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { MuscleBodyMap } from '@/components/body/MuscleBodyMap';
+import { ActiveWorkoutConflictSheet } from '@/components/workout/ActiveWorkoutConflictSheet';
 import { hapticSuccess } from '@/utils/haptics';
 
 export default function WorkoutDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
+  const { t, language } = useTranslation();
   const completedWorkouts = useAppStore((s) => s.completedWorkouts);
   const customExercises = useAppStore((s) => s.customExercises);
+  const hasActiveWorkout = useAppStore((s) => Boolean(s.activeWorkout));
   const unit = useAppStore((s) => s.settings.weightUnit);
   const saveWorkoutAsRoutine = useAppStore((s) => s.saveWorkoutAsRoutine);
   const startWorkoutFromRoutine = useAppStore((s) => s.startWorkoutFromRoutine);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [conflictOpen, setConflictOpen] = useState(false);
+
+  const exerciseLookup = useMemo(
+    () => getExerciseLookup(customExercises),
+    [customExercises]
+  );
 
   const workout = completedWorkouts.find((w) => w.id === id);
 
   const trained = useMemo(
     () =>
       workout
-        ? getTrainedMusclesForExercises(workout.exercises, EXERCISE_MAP, true)
+        ? getTrainedMusclesForExercises(workout.exercises, exerciseLookup, true)
         : { primary: [], secondary: [] },
-    [workout]
+    [workout, exerciseLookup]
   );
 
   if (!workout) {
@@ -56,7 +66,7 @@ export default function WorkoutDetailScreen() {
     setTimeout(() => setSavedNotice(false), 2000);
   };
 
-  const handleRepeat = () => {
+  const repeatNow = () => {
     if (workout.routineId) {
       startWorkoutFromRoutine(workout.routineId);
     } else {
@@ -64,6 +74,14 @@ export default function WorkoutDetailScreen() {
       if (rt) startWorkoutFromRoutine(rt.id);
     }
     router.push('/active-workout');
+  };
+
+  const handleRepeat = () => {
+    if (hasActiveWorkout) {
+      setConflictOpen(true);
+      return;
+    }
+    repeatNow();
   };
 
   return (
@@ -149,9 +167,7 @@ export default function WorkoutDetailScreen() {
         </GlassCard>
 
         {workout.exercises.map((ex) => {
-          const def =
-            EXERCISE_MAP[ex.exerciseId] ??
-            customExercises.find((e) => e.id === ex.exerciseId);
+          const def = exerciseLookup[ex.exerciseId];
           if (!def) return null;
           return (
             <GlassCard key={ex.id} style={styles.exCard}>
@@ -180,6 +196,13 @@ export default function WorkoutDetailScreen() {
           );
         })}
       </ScrollView>
+
+      <ActiveWorkoutConflictSheet
+        visible={conflictOpen}
+        onResume={() => router.push('/active-workout')}
+        onStartNew={repeatNow}
+        onCancel={() => setConflictOpen(false)}
+      />
     </SafeAreaView>
   );
 }

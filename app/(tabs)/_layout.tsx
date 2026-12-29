@@ -1,20 +1,30 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
-type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>>[0];
 import { Dumbbell, Home, QrCode, User } from 'lucide-react-native';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { ActiveWorkoutBar } from '@/components/workout/ActiveWorkoutBar';
 
-const TAB_META: Record<string, { label: string; Icon: typeof Home }> = {
-  index: { label: 'Home', Icon: Home },
-  workout: { label: 'Workout', Icon: Dumbbell },
-  access: { label: 'Pass', Icon: QrCode },
-  profile: { label: 'Profile', Icon: User },
+type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>>[0];
+
+const TAB_ICONS: Record<string, typeof Home> = {
+  index: Home,
+  workout: Dumbbell,
+  access: QrCode,
+  profile: User,
 };
 
 function FloatingTabBar({ state, emitter, navigateToTab, insets }: TabBarProps) {
   const { colors } = useTheme();
+  const { t } = useTranslation();
+
+  const labels: Record<string, string> = {
+    index: t.tabs.home,
+    workout: t.tabs.workout,
+    access: t.tabs.pass,
+    profile: t.tabs.profile,
+  };
 
   return (
     <View style={styles.dock}>
@@ -30,8 +40,8 @@ function FloatingTabBar({ state, emitter, navigateToTab, insets }: TabBarProps) 
         ]}
       >
         {state.routes.map((route, index) => {
-          const meta = TAB_META[route.name] ?? { label: route.name, Icon: Home };
-          const IconComp = meta.Icon;
+          const IconComp = TAB_ICONS[route.name] ?? Home;
+          const label = labels[route.name] ?? route.name;
           const isFocused = state.index === index;
           const color = isFocused ? colors.accent : colors.textTertiary;
 
@@ -52,11 +62,11 @@ function FloatingTabBar({ state, emitter, navigateToTab, insets }: TabBarProps) 
               onPress={onPress}
               accessibilityRole="button"
               accessibilityState={{ selected: isFocused }}
-              accessibilityLabel={meta.label}
+              accessibilityLabel={label}
               style={styles.tabItem}
             >
               <IconComp size={22} color={color} strokeWidth={isFocused ? 2.4 : 1.9} />
-              <Text style={[styles.tabLabel, { color }]}>{meta.label}</Text>
+              <Text style={[styles.tabLabel, { color }]}>{label}</Text>
             </Pressable>
           );
         })}
@@ -80,23 +90,13 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  dock: {
-    position: 'relative',
-  },
+  dock: { position: 'relative' },
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 8,
     minHeight: 60,
   },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-  },
-  tabLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
+  tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  tabLabel: { fontSize: 11, fontWeight: '600' },
 });

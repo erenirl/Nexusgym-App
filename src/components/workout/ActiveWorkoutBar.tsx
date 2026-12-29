@@ -11,8 +11,9 @@ import Animated, {
 import { useRouter } from 'expo-router';
 import { ChevronUp, Trash2 } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
-import { EXERCISE_MAP } from '@/data/exercises';
+import { getExerciseById } from '@/data/exercises';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { TYPOGRAPHY } from '@/theme/tokens';
 import { formatDuration } from '@/utils/formatters';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -21,6 +22,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 export function ActiveWorkoutBar() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
+  const { t, language } = useTranslation();
   const activeWorkout = useAppStore((s) => s.activeWorkout);
   const customExercises = useAppStore((s) => s.customExercises);
   const discardActiveWorkout = useAppStore((s) => s.discardActiveWorkout);
@@ -57,8 +59,7 @@ export function ActiveWorkoutBar() {
     activeWorkout.exercises.find((e) => e.sets.some((s) => !s.completed)) ??
     activeWorkout.exercises[0];
   const currentDef = firstUnfinished
-    ? EXERCISE_MAP[firstUnfinished.exerciseId] ??
-      customExercises.find((c) => c.id === firstUnfinished.exerciseId)
+    ? getExerciseById(firstUnfinished.exerciseId, customExercises)
     : undefined;
 
   return (
@@ -92,7 +93,7 @@ export function ActiveWorkoutBar() {
               style={[styles.liveDot, { backgroundColor: colors.success }, pulseDotStyle]}
             />
             <Text style={[styles.timerTitle, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
-              Workout {formatDuration(elapsed)}
+              {t.active.workoutBarLabel} {formatDuration(elapsed, language)}
             </Text>
           </View>
           <Text style={[styles.sub, { color: colors.textSecondary }]} numberOfLines={1}>
@@ -113,9 +114,10 @@ export function ActiveWorkoutBar() {
 
       <ConfirmModal
         visible={discardOpen}
-        title="Discard Workout?"
-        message="This active workout session and all unsaved sets will be permanently discarded."
-        confirmLabel="Discard"
+        title={t.active.discardTitle}
+        message={t.active.discardMsg}
+        confirmLabel={t.common.discard}
+        cancelLabel={t.common.cancel}
         destructive
         onCancel={() => setDiscardOpen(false)}
         onConfirm={() => {

@@ -1,61 +1,55 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ChevronDown, Info, Plus, Timer, Trash2 } from 'lucide-react-native';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { AlarmClock, ChevronDown, Info, Plus } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
-import { EXERCISE_MAP } from '@/data/exercises';
+import { getExerciseById, getExerciseLookup } from '@/data/exercises';
 import { SetType } from '@/types';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import {
   calcCompletedSetsCount,
   calcWorkoutVolume,
   getTrainedMusclesForExercises,
+  hasRoutineChanged,
 } from '@/utils/calculations';
-import { formatTimerClock, formatVolume, toKg } from '@/utils/formatters';
+import {
+  displayWeightNum,
+  formatVolume,
+  parseDurationInput,
+  toKg,
+} from '@/utils/formatters';
 import { MuscleBodyMap } from '@/components/body/MuscleBodyMap';
 import { ActiveCellRef, ExerciseSetCard } from '@/components/workout/ExerciseSetCard';
+import { WorkoutElapsedText } from '@/components/workout/WorkoutElapsedText';
 import { CustomNumericKeypad } from '@/components/workout/CustomNumericKeypad';
 import { RestTimerBar } from '@/components/workout/RestTimerBar';
 import { SetTypeSheet } from '@/components/workout/SetTypeSheet';
 import { RestTimerWheelSheet } from '@/components/workout/RestTimerWheelSheet';
-import { ExercisePickerModal } from '@/components/exercise/ExercisePickerModal';
 import { ActionSheetModal } from '@/components/ui/ActionSheetModal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { InfoDialogModal } from '@/components/ui/InfoDialogModal';
+import { BottomSheetModal } from '@/components/ui/BottomSheetModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { hapticLight, hapticSuccess } from '@/utils/haptics';
 
-const STAT_HELP = {
-  duration: {
-    title: 'Duration',
-    message:
-      'Total elapsed time since you started this workout session. It continues ticking even if you minimize Log Workout to check your Gym Pass or Exercise Library.',
-  },
-  volume: {
-    title: 'Volume',
-    message:
-      'Cumulative load lifted (weight × reps) across all completed sets in your current workout. Bodyweight sets without added load are excluded.',
-  },
-  sets: {
-    title: 'Sets',
-    message:
-      'Total number of completed sets in your current workout. Warm-up sets are included.',
-  },
-} as const;
+const KEEP_AWAKE_TAG = 'nexusgym-active-workout';
 
 export default function ActiveWorkoutScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useTranslation();
+
   const activeWorkout = useAppStore((s) => s.activeWorkout);
   const completedWorkouts = useAppStore((s) => s.completedWorkouts);
+  const routines = useAppStore((s) => s.routines);
   const customExercises = useAppStore((s) => s.customExercises);
-  const unit = useAppStore((s) => s.settings.weightUnit);
+  const settings = useAppStore((s) => s.settings);
+  const unit = settings.weightUnit;
 
-  const updateActiveWorkoutName = useAppStore((s) => s.updateActiveWorkoutName);
-  const addExerciseToActive = useAppStore((s) => s.addExerciseToActive);
-  const replaceExerciseInActive = useAppStore((s) => s.replaceExerciseInActive);
   const removeExerciseFromActive = useAppStore((s) => s.removeExerciseFromActive);
   const addSetToActive = useAppStore((s) => s.addSetToActive);
   const updateSetInActive = useAppStore((s) => s.updateSetInActive);
@@ -63,16 +57,12 @@ export default function ActiveWorkoutScreen() {
   const deleteSetFromActive = useAppStore((s) => s.deleteSetFromActive);
   const setExerciseRestInActive = useAppStore((s) => s.setExerciseRestInActive);
   const setExerciseNoteInActive = useAppStore((s) => s.setExerciseNoteInActive);
-  const startRestTimer = useAppStore((s) => s.startRestTimer);
   const finishActiveWorkout = useAppStore((s) => s.finishActiveWorkout);
   const discardActiveWorkout = useAppStore((s) => s.discardActiveWorkout);
 
-  const [elapsed, setElapsed] = useState(0);
   const [focusedCell, setFocusedCell] = useState<ActiveCellRef | null>(null);
+  const [selectAllPending, setSelectAllPending] = useState(false);
   const [draftText, setDraftText] = useState('');
-  const [pickerMode, setPickerMode] = useState<{ open: boolean; replaceExId?: string }>({
-    open: false,
-  });
   const [setTypeSheet, setSetTypeSheet] = useState<{
     weId: string;
     setId: string;
@@ -85,39 +75,146 @@ export default function ActiveWorkoutScreen() {
   } | null>(null);
   const [exMenuId, setExMenuId] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
-  const [statHelp, setStatHelp] = useState<keyof typeof STAT_HELP | null>(null);
+  const [statHelp, setStatHelp] = useState<'duration' | 'volume' | 'sets' | null>(null);
+  const [finishPrompt, setFinishPrompt] = useState<'empty' | 'updateRoutine' | 'saveRoutine' | null>(null);
 
+  // Inline duration stopwatch state (Plank etc.)
+  const [inlineTimer, setInlineTimer] = useState<{
+    weId: string;
+    setId: string;
+    startedAtMs: number;
+    baseSeconds: number;
+  } | null>(null);
+  const [inlineTick, setInlineTick] = useState(0);
+
+  // Keep Awake support on native
   useEffect(() => {
-    if (!activeWorkout) return;
+    if (Platform.OS === 'web' || !activeWorkout || !settings.keepAwakeDuringWorkout) return;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+    };
+  }, [activeWorkout, settings.keepAwakeDuringWorkout]);
+
+  // Inline duration ticker
+  useEffect(() => {
+    if (!inlineTimer) return;
     const tick = () => {
-      setElapsed(
-        Math.max(0, Math.floor((Date.now() - new Date(activeWorkout.startedAt).getTime()) / 1000))
+      setInlineTick(
+        inlineTimer.baseSeconds + Math.floor((Date.now() - inlineTimer.startedAtMs) / 1000)
       );
     };
     tick();
-    const id = setInterval(tick, 1000);
+    const id = setInterval(tick, 500);
     return () => clearInterval(id);
-  }, [activeWorkout]);
+  }, [inlineTimer]);
+
+  const exerciseLookup = useMemo(
+    () => getExerciseLookup(customExercises),
+    [customExercises]
+  );
+
+  const sortedWorkouts = useMemo(
+    () =>
+      [...completedWorkouts].sort(
+        (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+      ),
+    [completedWorkouts]
+  );
 
   const trainedMuscles = useMemo(
     () =>
       activeWorkout
-        ? getTrainedMusclesForExercises(activeWorkout.exercises, EXERCISE_MAP, true)
+        ? getTrainedMusclesForExercises(activeWorkout.exercises, exerciseLookup, true)
         : { primary: [], secondary: [] },
-    [activeWorkout]
+    [activeWorkout, exerciseLookup]
+  );
+
+  const handleFocusCell = useCallback(
+    (ref: ActiveCellRef, currentText: string) => {
+      const isSame =
+        focusedCell &&
+        focusedCell.workoutExerciseId === ref.workoutExerciseId &&
+        focusedCell.setId === ref.setId &&
+        focusedCell.field === ref.field;
+
+      if (isSame) {
+        // Second tap on same cell turns off overwrite-first so digits append
+        setSelectAllPending(false);
+        return;
+      }
+      setFocusedCell(ref);
+      setDraftText(currentText);
+      setSelectAllPending(currentText.length > 0);
+    },
+    [focusedCell]
+  );
+
+  const handleToggleInlineTimer = useCallback(
+    (weId: string, setId: string) => {
+      if (inlineTimer && inlineTimer.setId === setId) {
+        const finalSec =
+          inlineTimer.baseSeconds + Math.floor((Date.now() - inlineTimer.startedAtMs) / 1000);
+        updateSetInActive(weId, setId, {
+          durationSeconds: Math.max(1, finalSec),
+          durationLogged: true,
+        });
+        setInlineTimer(null);
+        hapticLight();
+        return;
+      }
+      const ex = activeWorkout?.exercises.find((e) => e.id === weId);
+      const st = ex?.sets.find((s) => s.id === setId);
+      const base = st?.durationLogged ? st.durationSeconds ?? 0 : 0;
+      setInlineTick(base);
+      setInlineTimer({ weId, setId, startedAtMs: Date.now(), baseSeconds: base });
+      hapticLight();
+    },
+    [inlineTimer, activeWorkout, updateSetInActive]
+  );
+
+  const handleToggleComplete = useCallback(
+    (weId: string, setId: string) => {
+      if (inlineTimer && inlineTimer.setId === setId) {
+        const finalSec =
+          inlineTimer.baseSeconds + Math.floor((Date.now() - inlineTimer.startedAtMs) / 1000);
+        updateSetInActive(weId, setId, {
+          durationSeconds: Math.max(1, finalSec),
+          durationLogged: true,
+        });
+        setInlineTimer(null);
+      }
+      const res = toggleSetComplete(weId, setId);
+      if (res.completed) {
+        if (res.isPR && settings.livePRNotifications) hapticSuccess();
+        else hapticLight();
+      }
+    },
+    [inlineTimer, updateSetInActive, toggleSetComplete, settings.livePRNotifications]
+  );
+
+  const openRestForExercise = useCallback(
+    (weId: string, current: number) => {
+      const ex = activeWorkout?.exercises.find((e) => e.id === weId);
+      const def = ex ? getExerciseById(ex.exerciseId, customExercises) : undefined;
+      setRestSheet({ weId, current, exerciseName: def?.name ?? 'Exercise' });
+    },
+    [activeWorkout, customExercises]
   );
 
   if (!activeWorkout) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.canvas }]}>
         <View style={styles.emptyWrap}>
-          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No Active Workout</Text>
+          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+            {t.active.noActive}
+          </Text>
           <AnimatedPressable
             haptic="light"
             onPress={() => router.back()}
             style={[styles.finishBtn, { backgroundColor: colors.accent }]}
           >
-            <Text style={styles.finishText}>Go Back</Text>
+            <Text style={styles.finishText}>{t.active.goBack}</Text>
           </AnimatedPressable>
         </View>
       </SafeAreaView>
@@ -128,12 +225,26 @@ export default function ActiveWorkoutScreen() {
   const setsDone = calcCompletedSetsCount(activeWorkout.exercises);
 
   const commitDraftValue = (ref: ActiveCellRef, raw: string) => {
+    if (ref.field === 'duration') {
+      const secs = parseDurationInput(raw);
+      updateSetInActive(ref.workoutExerciseId, ref.setId, {
+        durationSeconds: secs,
+        durationLogged: raw.trim().length > 0,
+      });
+      return;
+    }
     const parsed = parseFloat(raw);
     const val = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
     if (ref.field === 'weight') {
-      updateSetInActive(ref.workoutExerciseId, ref.setId, { weight: toKg(val, unit) });
+      updateSetInActive(ref.workoutExerciseId, ref.setId, {
+        weight: toKg(val, unit),
+        weightLogged: raw.trim().length > 0,
+      });
     } else if (ref.field === 'reps') {
-      updateSetInActive(ref.workoutExerciseId, ref.setId, { reps: Math.round(val) });
+      updateSetInActive(ref.workoutExerciseId, ref.setId, {
+        reps: Math.round(val),
+        repsLogged: raw.trim().length > 0,
+      });
     } else {
       updateSetInActive(ref.workoutExerciseId, ref.setId, {
         rpe: val > 0 ? Math.min(10, Math.round(val * 2) / 2) : undefined,
@@ -143,7 +254,14 @@ export default function ActiveWorkoutScreen() {
 
   const handleDigit = (d: string) => {
     if (!focusedCell) return;
-    if (d === '.' && draftText.includes('.')) return;
+    if (d === '.' && (draftText.includes('.') || focusedCell.field === 'duration')) return;
+    if (selectAllPending) {
+      const next = d === '.' ? '0.' : d;
+      setSelectAllPending(false);
+      setDraftText(next);
+      commitDraftValue(focusedCell, next);
+      return;
+    }
     if (draftText.length >= 6) return;
     const next = draftText === '0' && d !== '.' ? d : draftText + d;
     setDraftText(next);
@@ -152,6 +270,12 @@ export default function ActiveWorkoutScreen() {
 
   const handleBackspace = () => {
     if (!focusedCell) return;
+    if (selectAllPending) {
+      setSelectAllPending(false);
+      setDraftText('');
+      commitDraftValue(focusedCell, '');
+      return;
+    }
     const next = draftText.slice(0, -1);
     setDraftText(next);
     commitDraftValue(focusedCell, next);
@@ -159,6 +283,15 @@ export default function ActiveWorkoutScreen() {
 
   const handleStep = (dir: 1 | -1) => {
     if (!focusedCell) return;
+    setSelectAllPending(false);
+    if (focusedCell.field === 'duration') {
+      const cur = parseDurationInput(draftText);
+      const next = Math.max(0, cur + dir * 15);
+      const nextStr = String(next);
+      setDraftText(nextStr);
+      commitDraftValue(focusedCell, nextStr);
+      return;
+    }
     const current = parseFloat(draftText) || 0;
     const step = focusedCell.field === 'weight' ? 2.5 : focusedCell.field === 'rpe' ? 0.5 : 1;
     const nextVal = Math.max(0, Math.round((current + dir * step) * 10) / 10);
@@ -169,104 +302,153 @@ export default function ActiveWorkoutScreen() {
 
   const handleNextCell = () => {
     if (!focusedCell) return;
-    const order: ('weight' | 'reps' | 'rpe')[] = ['weight', 'reps', 'rpe'];
     const ex = activeWorkout.exercises.find((e) => e.id === focusedCell.workoutExerciseId);
     if (!ex) {
       setFocusedCell(null);
       return;
     }
+    const def = getExerciseById(ex.exerciseId, customExercises);
+    const order: ('weight' | 'reps' | 'rpe' | 'duration')[] =
+      def?.trackingType === 'duration'
+        ? ['duration']
+        : def?.trackingType === 'bodyweight_reps'
+        ? settings.rpeTracking
+          ? ['reps', 'rpe']
+          : ['reps']
+        : settings.rpeTracking
+        ? ['weight', 'reps', 'rpe']
+        : ['weight', 'reps'];
+
     const fIdx = order.indexOf(focusedCell.field);
-    if (fIdx < order.length - 1) {
+    if (fIdx >= 0 && fIdx < order.length - 1) {
       const nf = order[fIdx + 1];
       const st = ex.sets.find((s) => s.id === focusedCell.setId);
+      const valStr =
+        nf === 'reps'
+          ? String(st?.repsLogged ? st.reps : st?.placeholderReps ?? '')
+          : nf === 'rpe'
+          ? st?.rpe
+            ? String(st.rpe)
+            : ''
+          : nf === 'weight'
+          ? (() => {
+              const raw = st?.weightLogged ? st.weight : st?.placeholderWeight ?? 0;
+              const disp = displayWeightNum(raw, unit);
+              return disp > 0 ? String(disp) : '';
+            })()
+          : '';
       setFocusedCell({ ...focusedCell, field: nf });
-      setDraftText(
-        nf === 'reps' ? String(st?.reps ?? '') : nf === 'rpe' ? (st?.rpe ? String(st.rpe) : '') : ''
-      );
+      setDraftText(valStr);
+      setSelectAllPending(valStr.length > 0);
       return;
     }
     const sIdx = ex.sets.findIndex((s) => s.id === focusedCell.setId);
     if (sIdx < ex.sets.length - 1) {
       const ns = ex.sets[sIdx + 1];
-      setFocusedCell({ workoutExerciseId: ex.id, setId: ns.id, field: 'weight' });
-      setDraftText(ns.weight > 0 ? String(ns.weight) : '');
+      const firstField = order[0];
+      const raw = ns.weightLogged ? ns.weight : ns.placeholderWeight ?? 0;
+      const disp = displayWeightNum(raw, unit);
+      const valStr =
+        firstField === 'weight'
+          ? disp > 0
+            ? String(disp)
+            : ''
+          : firstField === 'reps'
+          ? String(ns.repsLogged ? ns.reps : ns.placeholderReps ?? '')
+          : '';
+      setFocusedCell({ workoutExerciseId: ex.id, setId: ns.id, field: firstField });
+      setDraftText(valStr);
+      setSelectAllPending(valStr.length > 0);
     } else {
       setFocusedCell(null);
+      setSelectAllPending(false);
     }
   };
 
-  const handleToggleComplete = (weId: string, setId: string) => {
-    const res = toggleSetComplete(weId, setId);
-    if (res.completed) {
-      if (res.isPR) hapticSuccess();
-      else hapticLight();
-    }
-  };
-
-  const handleFinish = () => {
-    setFocusedCell(null);
-    const id = finishActiveWorkout();
+  const completeAndNavigate = (opts?: { updateRoutine?: boolean; saveAsNewRoutine?: boolean }) => {
+    setFinishPrompt(null);
+    const id = finishActiveWorkout(opts);
     if (id) {
       hapticSuccess();
       router.replace({ pathname: '/workout-complete', params: { id } });
     }
   };
 
-  const openRestForExercise = (weId: string, current: number) => {
-    const ex = activeWorkout.exercises.find((e) => e.id === weId);
-    const def = ex
-      ? EXERCISE_MAP[ex.exerciseId] ?? customExercises.find((c) => c.id === ex.exerciseId)
-      : undefined;
-    setRestSheet({ weId, current, exerciseName: def?.name ?? 'Exercise' });
+  const handleFinishPress = () => {
+    setFocusedCell(null);
+    setSelectAllPending(false);
+    if (setsDone === 0) {
+      setFinishPrompt('empty');
+      return;
+    }
+    if (activeWorkout.routineId) {
+      const sourceRoutine = routines.find((r) => r.id === activeWorkout.routineId);
+      if (sourceRoutine && hasRoutineChanged(activeWorkout, sourceRoutine)) {
+        setFinishPrompt('updateRoutine');
+        return;
+      }
+      completeAndNavigate();
+    } else {
+      setFinishPrompt('saveRoutine');
+    }
   };
+
+  const statHelpData =
+    statHelp === 'duration'
+      ? { title: t.active.duration, message: t.active.durationHelp }
+      : statHelp === 'volume'
+      ? { title: t.active.volume, message: t.active.volumeHelp }
+      : { title: t.active.sets, message: t.active.setsHelp };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.canvas }]} edges={['top', 'bottom']}>
+      {/* Top Bar */}
       <View style={[styles.topBar, { borderBottomColor: colors.border }]}>
         <AnimatedPressable
           haptic="light"
           pressScale={0.9}
           onPress={() => router.back()}
-          style={[styles.iconCircle, { backgroundColor: colors.tertiarySurface }]}
-          accessibilityLabel="Minimize workout"
+          style={styles.topLeftBtn}
+          accessibilityLabel={t.common.back}
         >
-          <ChevronDown size={20} color={colors.textPrimary} />
+          <ChevronDown size={24} color={colors.textPrimary} />
+          <Text style={[styles.topTitle, { color: colors.textPrimary }]}>
+            {t.active.logWorkout}
+          </Text>
         </AnimatedPressable>
-
-        <Text style={[styles.topTitle, { color: colors.textPrimary }]}>Log Workout</Text>
 
         <View style={styles.topRight}>
           <AnimatedPressable
             haptic="selection"
             pressScale={0.9}
-            onPress={() => startRestTimer(90, 'Manual Rest')}
-            style={[styles.iconCircle, { backgroundColor: colors.tertiarySurface }]}
-            accessibilityLabel="Start rest timer"
+            onPress={() => router.push('/clock')}
+            style={styles.clockBtn}
+            accessibilityLabel={t.clock.title}
           >
-            <Timer size={18} color={colors.textPrimary} />
+            <AlarmClock size={22} color={colors.textPrimary} />
           </AnimatedPressable>
           <AnimatedPressable
             haptic="light"
-            onPress={handleFinish}
+            onPress={handleFinishPress}
             style={[styles.finishBtn, { backgroundColor: colors.accent }]}
           >
-            <Text style={styles.finishText}>Finish</Text>
+            <Text style={styles.finishText}>{t.active.finish}</Text>
           </AnimatedPressable>
         </View>
       </View>
 
-      {/* Live Stats Strip (tappable for InfoDialogModal explanations) */}
-      <View style={[styles.statsBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+      {/* Live Stats Header */}
+      <View style={[styles.statsBar, { borderBottomColor: colors.border }]}>
         <AnimatedPressable
           haptic="selection"
           pressScale={0.94}
           onPress={() => setStatHelp('duration')}
           style={styles.statCol}
         >
-          <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Duration</Text>
-          <Text style={[styles.statVal, TYPOGRAPHY.tabularNums, { color: colors.accent }]}>
-            {formatTimerClock(elapsed)}
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+            {t.active.duration}
           </Text>
+          <WorkoutElapsedText startedAt={activeWorkout.startedAt} style={styles.statVal} />
         </AnimatedPressable>
         <AnimatedPressable
           haptic="selection"
@@ -274,7 +456,9 @@ export default function ActiveWorkoutScreen() {
           onPress={() => setStatHelp('volume')}
           style={styles.statCol}
         >
-          <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Volume</Text>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+            {t.active.volume}
+          </Text>
           <Text style={[styles.statVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
             {formatVolume(volumeKg, unit)}
           </Text>
@@ -285,7 +469,9 @@ export default function ActiveWorkoutScreen() {
           onPress={() => setStatHelp('sets')}
           style={styles.statCol}
         >
-          <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Sets</Text>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+            {t.active.sets}
+          </Text>
           <Text style={[styles.statVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
             {setsDone}
           </Text>
@@ -299,26 +485,22 @@ export default function ActiveWorkoutScreen() {
         />
       </View>
 
+      {/* Borderless Edge-to-Edge Exercises List */}
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          focusedCell ? { paddingBottom: 24 } : { paddingBottom: 110 },
+          focusedCell ? { paddingBottom: 24 } : { paddingBottom: 96 },
         ]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <TextInput
-          value={activeWorkout.name}
-          onChangeText={updateActiveWorkoutName}
-          placeholder="Workout Name"
-          placeholderTextColor={colors.textTertiary}
-          style={[styles.nameInput, { color: colors.textPrimary }]}
-        />
-
         {activeWorkout.exercises.length === 0 ? (
-          <View style={[styles.emptyExCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.emptyExTitle, { color: colors.textPrimary }]}>Get started</Text>
+          <View style={styles.emptyExWrap}>
+            <Text style={[styles.emptyExTitle, { color: colors.textPrimary }]}>
+              {t.active.getStarted}
+            </Text>
             <Text style={[styles.emptyExSub, { color: colors.textSecondary }]}>
-              Add an exercise to begin tracking sets, PREVIOUS numbers, and recovery.
+              {t.active.getStartedSub}
             </Text>
           </View>
         ) : (
@@ -326,14 +508,17 @@ export default function ActiveWorkoutScreen() {
             <ExerciseSetCard
               key={item.id}
               item={item}
-              completedWorkouts={completedWorkouts}
+              sortedWorkouts={sortedWorkouts}
               unit={unit}
+              showRpe={settings.rpeTracking}
+              showInlineTimer={settings.inlineTimerEnabled}
+              runningTimerSetId={inlineTimer?.setId ?? null}
+              liveTimerSeconds={inlineTick}
               focusedCell={focusedCell}
+              selectAllPending={selectAllPending}
               draftText={draftText}
-              onFocusCell={(ref, txt) => {
-                setFocusedCell(ref);
-                setDraftText(txt);
-              }}
+              onFocusCell={handleFocusCell}
+              onToggleInlineTimer={handleToggleInlineTimer}
               onToggleComplete={handleToggleComplete}
               onOpenSetType={(weId, setId, current) =>
                 setSetTypeSheet({ weId, setId, current })
@@ -349,23 +534,44 @@ export default function ActiveWorkoutScreen() {
           ))
         )}
 
-        <AnimatedPressable
-          haptic="light"
-          onPress={() => setPickerMode({ open: true })}
-          style={[styles.addExBtn, { backgroundColor: colors.accent }]}
-        >
-          <Plus size={18} color="#FFFFFF" />
-          <Text style={styles.addExText}>Add Exercise</Text>
-        </AnimatedPressable>
+        {/* Exact Bottom Bar (picture 5) */}
+        <View style={styles.bottomActions}>
+          <AnimatedPressable
+            haptic="light"
+            onPress={() =>
+              router.push({
+                pathname: '/exercise-picker',
+                params: { mode: 'multi', target: 'active' },
+              })
+            }
+            style={[styles.addExBtn, { backgroundColor: colors.accent }]}
+          >
+            <Plus size={18} color="#FFFFFF" />
+            <Text style={styles.addExText}>{t.active.addExercise}</Text>
+          </AnimatedPressable>
 
-        <AnimatedPressable
-          haptic="selection"
-          onPress={() => setDiscardOpen(true)}
-          style={[styles.discardBtn, { backgroundColor: colors.dangerSoft }]}
-        >
-          <Trash2 size={16} color={colors.danger} />
-          <Text style={[styles.discardText, { color: colors.danger }]}>Discard Workout</Text>
-        </AnimatedPressable>
+          <View style={styles.bottomRow}>
+            <AnimatedPressable
+              haptic="selection"
+              onPress={() => router.push('/workout-settings')}
+              style={[styles.bottomSecBtn, { backgroundColor: colors.card }]}
+            >
+              <Text style={[styles.bottomSecText, { color: colors.textPrimary }]}>
+                {t.common.settings}
+              </Text>
+            </AnimatedPressable>
+
+            <AnimatedPressable
+              haptic="selection"
+              onPress={() => setDiscardOpen(true)}
+              style={[styles.bottomSecBtn, { backgroundColor: colors.card }]}
+            >
+              <Text style={[styles.bottomSecText, { color: colors.danger }]}>
+                {t.active.discardWorkout}
+              </Text>
+            </AnimatedPressable>
+          </View>
+        </View>
       </ScrollView>
 
       {!focusedCell && <RestTimerBar />}
@@ -377,20 +583,10 @@ export default function ActiveWorkoutScreen() {
         onIncrement={() => handleStep(1)}
         onDecrement={() => handleStep(-1)}
         onNext={handleNextCell}
-        onDismiss={() => setFocusedCell(null)}
-      />
-
-      <ExercisePickerModal
-        visible={pickerMode.open}
-        title={pickerMode.replaceExId ? 'Replace Exercise' : 'Add Exercise'}
-        onSelect={(exId) => {
-          if (pickerMode.replaceExId) {
-            replaceExerciseInActive(pickerMode.replaceExId, exId);
-          } else {
-            addExerciseToActive(exId);
-          }
+        onDismiss={() => {
+          setFocusedCell(null);
+          setSelectAllPending(false);
         }}
-        onClose={() => setPickerMode({ open: false })}
       />
 
       <SetTypeSheet
@@ -421,15 +617,22 @@ export default function ActiveWorkoutScreen() {
 
       <ActionSheetModal
         visible={Boolean(exMenuId)}
-        title="Exercise Options"
+        title={t.active.exerciseOptions}
         onClose={() => setExMenuId(null)}
         actions={[
           {
-            label: 'Replace Exercise',
-            onPress: () => exMenuId && setPickerMode({ open: true, replaceExId: exMenuId }),
+            label: t.active.replaceExercise,
+            onPress: () => {
+              if (exMenuId) {
+                router.push({
+                  pathname: '/exercise-picker',
+                  params: { mode: 'replace', replaceExId: exMenuId },
+                });
+              }
+            },
           },
           {
-            label: 'Remove Exercise',
+            label: t.active.removeExercise,
             destructive: true,
             onPress: () => exMenuId && removeExerciseFromActive(exMenuId),
           },
@@ -438,9 +641,10 @@ export default function ActiveWorkoutScreen() {
 
       <ConfirmModal
         visible={discardOpen}
-        title="Discard Workout?"
-        message="This active workout session and all unsaved sets will be permanently discarded."
-        confirmLabel="Discard"
+        title={t.active.discardTitle}
+        message={t.active.discardMsg}
+        confirmLabel={t.common.discard}
+        cancelLabel={t.common.cancel}
         destructive
         onCancel={() => setDiscardOpen(false)}
         onConfirm={() => {
@@ -450,11 +654,103 @@ export default function ActiveWorkoutScreen() {
         }}
       />
 
+      {/* Empty Workout Guard (0 completed sets) */}
+      <BottomSheetModal
+        visible={finishPrompt === 'empty'}
+        title={t.active.noSetsTitle}
+        subtitle={t.active.noSetsMsg}
+        onClose={() => setFinishPrompt(null)}
+      >
+        <View style={styles.promptStack}>
+          <AnimatedPressable
+            haptic="light"
+            onPress={() => setFinishPrompt(null)}
+            style={[styles.promptBtn, { backgroundColor: colors.accent }]}
+          >
+            <Text style={[styles.promptBtnText, { color: '#FFFFFF' }]}>
+              {t.active.keepLogging}
+            </Text>
+          </AnimatedPressable>
+          <AnimatedPressable
+            haptic="selection"
+            onPress={() => {
+              setFinishPrompt(null);
+              discardActiveWorkout();
+              router.back();
+            }}
+            style={[styles.promptBtn, { backgroundColor: colors.tertiarySurface }]}
+          >
+            <Text style={[styles.promptBtnText, { color: colors.danger }]}>
+              {t.active.discardWorkout}
+            </Text>
+          </AnimatedPressable>
+        </View>
+      </BottomSheetModal>
+
+      {/* Post-Finish Update Routine? */}
+      <BottomSheetModal
+        visible={finishPrompt === 'updateRoutine'}
+        title={t.active.updateRoutineTitle}
+        subtitle={t.active.updateRoutineMsg}
+        onClose={() => setFinishPrompt(null)}
+      >
+        <View style={styles.promptStack}>
+          <AnimatedPressable
+            haptic="light"
+            onPress={() => completeAndNavigate({ updateRoutine: true })}
+            style={[styles.promptBtn, { backgroundColor: colors.accent }]}
+          >
+            <Text style={[styles.promptBtnText, { color: '#FFFFFF' }]}>
+              {t.active.updateRoutine}
+            </Text>
+          </AnimatedPressable>
+          <AnimatedPressable
+            haptic="selection"
+            onPress={() => completeAndNavigate({ updateRoutine: false })}
+            style={[styles.promptBtn, { backgroundColor: colors.tertiarySurface }]}
+          >
+            <Text style={[styles.promptBtnText, { color: colors.textPrimary }]}>
+              {t.active.keepOriginal}
+            </Text>
+          </AnimatedPressable>
+        </View>
+      </BottomSheetModal>
+
+      {/* Post-Finish Save as Routine? */}
+      <BottomSheetModal
+        visible={finishPrompt === 'saveRoutine'}
+        title={t.active.saveAsRoutineTitle}
+        subtitle={t.active.saveAsRoutineMsg}
+        onClose={() => setFinishPrompt(null)}
+      >
+        <View style={styles.promptStack}>
+          <AnimatedPressable
+            haptic="light"
+            onPress={() => completeAndNavigate({ saveAsNewRoutine: true })}
+            style={[styles.promptBtn, { backgroundColor: colors.accent }]}
+          >
+            <Text style={[styles.promptBtnText, { color: '#FFFFFF' }]}>
+              {t.active.saveAsRoutine}
+            </Text>
+          </AnimatedPressable>
+          <AnimatedPressable
+            haptic="selection"
+            onPress={() => completeAndNavigate({ saveAsNewRoutine: false })}
+            style={[styles.promptBtn, { backgroundColor: colors.tertiarySurface }]}
+          >
+            <Text style={[styles.promptBtnText, { color: colors.textPrimary }]}>
+              {t.active.justFinish}
+            </Text>
+          </AnimatedPressable>
+        </View>
+      </BottomSheetModal>
+
       <InfoDialogModal
         visible={Boolean(statHelp)}
         icon={<Info size={24} color={colors.accent} />}
-        title={statHelp ? STAT_HELP[statHelp].title : ''}
-        message={statHelp ? STAT_HELP[statHelp].message : ''}
+        title={statHelpData.title}
+        message={statHelpData.message}
+        buttonLabel={t.common.ok}
         onClose={() => setStatHelp(null)}
       />
     </SafeAreaView>
@@ -471,52 +767,55 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  iconCircle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  topTitle: { fontSize: 16, fontWeight: '700' },
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  finishBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: RADII.full },
-  finishText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  topLeftBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  topTitle: { fontSize: 17, fontWeight: '600', includeFontPadding: false },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  clockBtn: { padding: 4 },
+  finishBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 10 },
+  finishText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', includeFontPadding: false },
   statsBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  statCol: { gap: 2, paddingVertical: 2, paddingHorizontal: 4 },
+  statCol: { gap: 2, paddingVertical: 2 },
   statLabel: { fontSize: 11, fontWeight: '500' },
   statVal: { fontSize: 15, fontWeight: '700' },
-  scroll: { padding: 14, gap: 12 },
-  nameInput: { fontSize: 22, fontWeight: '800', paddingHorizontal: 4, paddingVertical: 2 },
-  emptyExCard: {
-    borderRadius: RADII.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 24,
-    alignItems: 'center',
-    gap: 6,
-  },
-  emptyExTitle: { fontSize: 17, fontWeight: '700' },
-  emptyExSub: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  scroll: { paddingTop: 14, gap: 6 },
+  emptyExWrap: { paddingHorizontal: 28, paddingVertical: 40, alignItems: 'center', gap: 6 },
+  emptyExTitle: { fontSize: 18, fontWeight: '700' },
+  emptyExSub: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  bottomActions: { paddingHorizontal: 14, gap: 10, marginTop: 6 },
   addExBtn: {
+    height: 46,
+    borderRadius: RADII.input,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 14,
-    borderRadius: RADII.input,
-    marginTop: 4,
+    gap: 8,
   },
-  addExText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  discardBtn: {
-    flexDirection: 'row',
+  addExText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', includeFontPadding: false },
+  bottomRow: { flexDirection: 'row', gap: 10 },
+  bottomSecBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: RADII.input,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 13,
-    borderRadius: RADII.input,
   },
-  discardText: { fontSize: 14, fontWeight: '700' },
+  bottomSecText: { fontSize: 15, fontWeight: '600', includeFontPadding: false },
+  promptStack: { gap: 10, paddingTop: 4 },
+  promptBtn: {
+    width: '100%',
+    minHeight: 48,
+    borderRadius: RADII.input,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  promptBtnText: { fontSize: 15, fontWeight: '700', includeFontPadding: false },
   emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
   emptyTitle: { fontSize: 18, fontWeight: '700' },
 });

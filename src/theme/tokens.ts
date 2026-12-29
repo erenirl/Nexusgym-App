@@ -9,6 +9,8 @@ export interface ThemeColors {
   textPrimary: string;
   textSecondary: string;
   textTertiary: string;
+  placeholderText: string;
+  inputBorder: string;
   accent: string;
   accentSoft: string;
   accentContrast: string;
@@ -53,6 +55,8 @@ export const LIGHT_COLORS: ThemeColors = {
   textPrimary: '#000000',
   textSecondary: '#6C6C70',
   textTertiary: '#8E8E93',
+  placeholderText: 'rgba(0,0,0,0.34)',
+  inputBorder: 'rgba(60,60,67,0.18)',
   accent: '#007AFF',
   accentSoft: 'rgba(0,122,255,0.12)',
   accentContrast: '#FFFFFF',
@@ -97,6 +101,8 @@ export const DARK_COLORS: ThemeColors = {
   textPrimary: '#FFFFFF',
   textSecondary: '#A1A1AA',
   textTertiary: '#8E8E93',
+  placeholderText: 'rgba(255,255,255,0.38)',
+  inputBorder: 'rgba(255,255,255,0.18)',
   accent: '#0A84FF',
   accentSoft: 'rgba(10,132,255,0.20)',
   accentContrast: '#FFFFFF',

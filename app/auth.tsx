@@ -15,14 +15,17 @@ import Svg, { Path } from 'react-native-svg';
 import { Check, ScanFace, ShieldCheck } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { RADII } from '@/theme/tokens';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { hapticSuccess } from '@/utils/haptics';
 
 export default function AuthScreen() {
   const { colors } = useTheme();
+  const { t, language } = useTranslation();
   const login = useAppStore((s) => s.login);
   const signup = useAppStore((s) => s.signup);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const seededEmail = useAppStore((s) => s.user.email);
 
   const [mode, setMode] = useState<'login' | 'signup'>('login');
@@ -31,10 +34,16 @@ export default function AuthScreen() {
   const [fullName, setFullName] = useState('');
   const [memberCode, setMemberCode] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [forgotVisible, setForgotVisible] = useState(false);
   const [forgotSent, setForgotSent] = useState(false);
 
   const handleSubmit = () => {
+    if (!email.trim() || !password.trim()) {
+      setErrorMsg(t.auth.validationError);
+      return;
+    }
+    setErrorMsg(null);
     hapticSuccess();
     if (mode === 'login') {
       login(email.trim(), rememberMe);
@@ -58,6 +67,35 @@ export default function AuthScreen() {
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
         >
+          {/* Language Toggle Pill */}
+          <View style={styles.langRow}>
+            {(['en', 'tr'] as const).map((lng) => {
+              const active = language === lng;
+              return (
+                <Pressable
+                  key={lng}
+                  onPress={() => updateSettings({ language: lng })}
+                  style={[
+                    styles.langPill,
+                    {
+                      backgroundColor: active ? colors.accentSoft : colors.card,
+                      borderColor: active ? colors.accent : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.langText,
+                      { color: active ? colors.accent : colors.textSecondary },
+                    ]}
+                  >
+                    {lng.toUpperCase()}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           {/* Minimalist Brand Mark */}
           <View style={styles.brandBlock}>
             <View style={[styles.logoBox, { backgroundColor: colors.accent }]}>
@@ -74,7 +112,7 @@ export default function AuthScreen() {
             </View>
             <Text style={[styles.brandTitle, { color: colors.textPrimary }]}>Nexusgym</Text>
             <Text style={[styles.brandSub, { color: colors.textSecondary }]}>
-              Training, recovery, and seamless turnstile access.
+              {t.auth.tagline}
             </Text>
           </View>
 
@@ -97,7 +135,7 @@ export default function AuthScreen() {
                       { color: active ? colors.textPrimary : colors.textSecondary },
                     ]}
                   >
-                    {tab === 'login' ? 'Sign In' : 'Activate Pass'}
+                    {tab === 'login' ? t.auth.signIn : t.auth.activatePass}
                   </Text>
                 </Pressable>
               );
@@ -208,12 +246,16 @@ export default function AuthScreen() {
               </View>
             )}
 
+            {errorMsg ? (
+              <Text style={[styles.errorText, { color: colors.danger }]}>{errorMsg}</Text>
+            ) : null}
+
             <Pressable
               onPress={handleSubmit}
               style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
             >
               <Text style={styles.primaryBtnText}>
-                {mode === 'login' ? 'Sign In' : 'Activate Membership'}
+                {mode === 'login' ? t.auth.signIn : t.auth.activateMembership}
               </Text>
             </Pressable>
 
@@ -224,7 +266,7 @@ export default function AuthScreen() {
               >
                 <ScanFace size={18} color={colors.accent} />
                 <Text style={[styles.bioText, { color: colors.textPrimary }]}>
-                  Continue with Face ID / Passkey
+                  {t.auth.faceId}
                 </Text>
               </Pressable>
             )}
@@ -235,14 +277,14 @@ export default function AuthScreen() {
             style={[styles.demoBtn, { borderColor: colors.border }]}
           >
             <Text style={[styles.demoBtnText, { color: colors.accent }]}>
-              Continue as Demo Member (Alex Chen)
+              {t.auth.demoMember}
             </Text>
           </Pressable>
 
           <View style={styles.securityNote}>
             <ShieldCheck size={14} color={colors.success} />
             <Text style={[styles.securityText, { color: colors.textTertiary }]}>
-              Local demo mode · End-to-end auth & turnstile binding ready for Phase 2 backend
+              {t.auth.securityNote}
             </Text>
           </View>
         </ScrollView>
@@ -294,6 +336,10 @@ export default function AuthScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  langRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6 },
+  langPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADII.full, borderWidth: StyleSheet.hairlineWidth },
+  langText: { fontSize: 11, fontWeight: '700' },
+  errorText: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   scroll: {
     flexGrow: 1,
     justifyContent: 'center',

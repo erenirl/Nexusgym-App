@@ -1,4 +1,5 @@
-import { WeightUnit } from '@/types';
+import { AppLanguage, WeightUnit } from '@/types';
+import { getDictionary, fmt } from '@/i18n';
 
 const KG_TO_LBS = 2.20462262;
 
@@ -42,38 +43,87 @@ export function formatVolume(kg: number, unit: WeightUnit): string {
   return `${formatNumberSpaced(val)} ${unit}`;
 }
 
-export function formatDuration(seconds: number): string {
+export function formatDuration(seconds: number, language: AppLanguage = 'en'): string {
   const safe = Math.max(0, Math.floor(seconds));
   const h = Math.floor(safe / 3600);
   const m = Math.floor((safe % 3600) / 60);
   const s = safe % 60;
-  if (h > 0) return `${h}h ${m}min`;
-  if (m > 0) return `${m}min ${s < 10 ? '0' : ''}${s}s`;
-  return `${s}s`;
+  const hUnit = language === 'tr' ? 'sa' : 'h';
+  const mUnit = language === 'tr' ? 'dk' : 'min';
+  const sUnit = language === 'tr' ? 'sn' : 's';
+  if (h > 0) return `${h}${hUnit} ${m}${mUnit}`;
+  if (m > 0) return s > 0 ? `${m}${mUnit} ${s < 10 ? '0' : ''}${s}${sUnit}` : `${m}${mUnit}`;
+  return `${s}${sUnit}`;
 }
 
 export function formatTimerClock(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
-  const m = Math.floor(safe / 60);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
   const s = safe % 60;
+  if (h > 0) {
+    return `${h}:${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
+  }
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
-export function formatRestLabel(seconds: number): string {
+export function formatStopwatchClock(ms: number): string {
+  const safe = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  return `${h < 10 ? '0' : ''}${h}:${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+export function formatDurationInput(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
   const m = Math.floor(safe / 60);
   const s = safe % 60;
-  if (m === 0) return `${s}s`;
-  if (s === 0) return `${m}min 0s`;
-  return `${m}min ${s}s`;
+  return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export function parseDurationInput(raw: string): number {
+  const cleaned = raw.trim();
+  if (!cleaned) return 0;
+  if (cleaned.includes(':')) {
+    const [mStr, sStr] = cleaned.split(':');
+    const m = parseInt(mStr || '0', 10) || 0;
+    const s = parseInt(sStr || '0', 10) || 0;
+    return Math.max(0, m * 60 + s);
+  }
+  const digits = cleaned.replace(/\D/g, '');
+  if (!digits) return 0;
+  if (digits.length <= 2) return parseInt(digits, 10) || 0;
+  const s = parseInt(digits.slice(-2), 10) || 0;
+  const m = parseInt(digits.slice(0, -2), 10) || 0;
+  return Math.max(0, m * 60 + s);
+}
 
-export function formatShortDate(iso: string): string {
+export function parseMinRepRange(range?: string): number | null {
+  if (!range) return null;
+  const match = range.match(/\d+/);
+  if (!match) return null;
+  const val = parseInt(match[0], 10);
+  return Number.isFinite(val) && val > 0 ? val : null;
+}
+
+export function formatRestLabel(seconds: number, language: AppLanguage = 'en'): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  if (safe === 0) return language === 'tr' ? 'Kapalı' : 'Off';
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  const mUnit = language === 'tr' ? 'dk' : 'min';
+  const sUnit = language === 'tr' ? 'sn' : 's';
+  if (m === 0) return `${s}${sUnit}`;
+  if (s === 0) return `${m}${mUnit} 0${sUnit}`;
+  return `${m}${mUnit} ${s}${sUnit}`;
+}
+
+export function formatShortDate(iso: string, language: AppLanguage = 'en'): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  const months = getDictionary(language).months;
+  return `${months[d.getMonth()]} ${d.getDate()}`;
 }
 
 export function formatTime(iso: string): string {
@@ -84,15 +134,17 @@ export function formatTime(iso: string): string {
   return `${hh < 10 ? '0' : ''}${hh}:${mm < 10 ? '0' : ''}${mm}`;
 }
 
-export function formatRelativeDay(iso: string): string {
+export function formatRelativeDay(iso: string, language: AppLanguage = 'en'): string {
   const d = new Date(iso);
   const now = new Date();
-  const startOfDay = (dt: Date) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
+  const startOfDay = (dt: Date) =>
+    new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
   const diffDays = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Yesterday';
-  if (diffDays < 7 && diffDays > 1) return `${diffDays}d ago`;
-  return formatShortDate(iso);
+  const dict = getDictionary(language);
+  if (diffDays === 0) return dict.common.today;
+  if (diffDays === 1) return dict.common.yesterday;
+  if (diffDays < 7 && diffDays > 1) return fmt(dict.common.daysAgo, { n: diffDays });
+  return formatShortDate(iso, language);
 }
 
 export function getDayKey(date: Date): string {
@@ -102,7 +154,8 @@ export function getDayKey(date: Date): string {
   return `${y}-${m < 10 ? '0' : ''}${m}-${d < 10 ? '0' : ''}${d}`;
 }
 
-export function ordinal(n: number): string {
+export function ordinal(n: number, language: AppLanguage = 'en'): string {
+  if (language === 'tr') return `${n}`;
   const mod100 = n % 100;
   if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
   switch (n % 10) {

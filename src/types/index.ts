@@ -33,15 +33,23 @@ export type EquipmentType =
   | 'Machine'
   | 'Bodyweight';
 
+export type TrackingType =
+  | 'weight_reps'
+  | 'bodyweight_reps'
+  | 'weighted_bodyweight'
+  | 'duration';
+
 export type SetType = 'W' | 'N' | 'D' | 'F';
 
 export type WeightUnit = 'kg' | 'lbs';
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type AppLanguage = 'en' | 'tr';
 
 export interface ExerciseDefinition {
   id: string;
   name: string;
   equipment: EquipmentType;
+  trackingType: TrackingType;
   primaryMuscles: MuscleGroup[];
   secondaryMuscles: MuscleGroup[];
   animationRig?: AnimationRigId;
@@ -58,6 +66,7 @@ export interface RoutineSetTemplate {
   targetWeight: number;
   targetReps: number;
   targetRepRange: string;
+  targetDurationSeconds?: number;
 }
 
 export interface RoutineExercise {
@@ -83,9 +92,16 @@ export interface WorkoutSet {
   setType: SetType;
   weight: number;
   reps: number;
+  durationSeconds?: number;
   rpe?: number;
   completed: boolean;
   targetRepRange?: string;
+  placeholderWeight?: number;
+  placeholderReps?: number;
+  placeholderDurationSeconds?: number;
+  weightLogged?: boolean;
+  repsLogged?: boolean;
+  durationLogged?: boolean;
   completedAt?: string;
   isPR?: boolean;
 }
@@ -124,7 +140,7 @@ export interface CompletedWorkout {
 
 export interface PersonalRecord {
   label: string;
-  type: 'heaviest_weight' | 'est_1rm' | 'most_reps' | 'session_volume';
+  type: 'heaviest_weight' | 'est_1rm' | 'most_reps' | 'session_volume' | 'longest_duration';
   value: number;
   displayValue: string;
   dateIso: string;
@@ -170,8 +186,13 @@ export interface UserProfile {
 export interface AppSettings {
   themeMode: ThemeMode;
   weightUnit: WeightUnit;
+  language: AppLanguage;
   defaultRestSeconds: number;
   rememberMe: boolean;
+  rpeTracking: boolean;
+  inlineTimerEnabled: boolean;
+  livePRNotifications: boolean;
+  keepAwakeDuringWorkout: boolean;
 }
 
 export interface MuscleRecoveryInfo {
@@ -188,4 +209,10 @@ export interface RestTimerState {
   endTimeMs: number | null;
   totalSeconds: number;
   exerciseName: string;
+}
+
+export interface StopwatchState {
+  running: boolean;
+  startedAtMs: number | null;
+  accumulatedMs: number;
 }

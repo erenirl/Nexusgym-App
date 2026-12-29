@@ -4,9 +4,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Trophy } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
-import { EXERCISE_MAP } from '@/data/exercises';
+import { getExerciseLookup } from '@/data/exercises';
 import { useTheme } from '@/theme/ThemeContext';
-import { ALL_MUSCLES, MUSCLE_LABELS, RADII, TYPOGRAPHY } from '@/theme/tokens';
+import { useTranslation } from '@/i18n';
+import { ALL_MUSCLES, RADII, TYPOGRAPHY } from '@/theme/tokens';
 import { MuscleGroup } from '@/types';
 import { computeExercisePRs } from '@/utils/calculations';
 import { formatDuration, formatVolume } from '@/utils/formatters';
@@ -15,8 +16,15 @@ import { GlassCard } from '@/components/ui/GlassCard';
 export default function StatisticsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t, language, muscleLabel } = useTranslation();
   const completedWorkouts = useAppStore((s) => s.completedWorkouts);
+  const customExercises = useAppStore((s) => s.customExercises);
   const unit = useAppStore((s) => s.settings.weightUnit);
+
+  const exerciseLookup = useMemo(
+    () => getExerciseLookup(customExercises),
+    [customExercises]
+  );
 
   const summary = useMemo(() => {
     const totalVol = completedWorkouts.reduce((acc, w) => acc + w.totalVolumeKg, 0);
@@ -28,7 +36,7 @@ export default function StatisticsScreen() {
 
     for (const w of completedWorkouts) {
       for (const ex of w.exercises) {
-        const def = EXERCISE_MAP[ex.exerciseId];
+        const def = exerciseLookup[ex.exerciseId];
         if (!def) continue;
         const doneCount = ex.sets.filter((s) => s.completed).length;
         for (const pm of def.primaryMuscles) muscleSets[pm] += doneCount;
@@ -44,19 +52,19 @@ export default function StatisticsScreen() {
 
     const maxSets = sortedMuscles[0]?.sets || 1;
     return { totalVol, totalDur, totalSets, sortedMuscles, maxSets };
-  }, [completedWorkouts]);
+  }, [completedWorkouts, exerciseLookup]);
 
   const topPRs = useMemo(() => {
     const ids = ['bench_press', 'back_squat', 'romanian_deadlift', 'overhead_press', 'chin_up'];
     return ids
       .map((id) => {
-        const def = EXERCISE_MAP[id];
+        const def = exerciseLookup[id];
         if (!def) return null;
         const prs = computeExercisePRs(id, completedWorkouts, unit, def.isBodyweight);
         return prs[0] ? { name: def.name, id, pr: prs[0] } : null;
       })
       .filter(Boolean) as { name: string; id: string; pr: { displayValue: string; label: string } }[];
-  }, [completedWorkouts, unit]);
+  }, [completedWorkouts, unit, exerciseLookup]);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.canvas }]} edges={['top']}>
@@ -92,7 +100,7 @@ export default function StatisticsScreen() {
             {summary.sortedMuscles.map((row) => (
               <View key={row.muscle} style={styles.barRow}>
                 <Text style={[styles.barLabel, { color: colors.textPrimary }]}>
-                  {MUSCLE_LABELS[row.muscle]}
+                  {muscleLabel(row.muscle)}
                 </Text>
                 <View style={[styles.track, { backgroundColor: colors.tertiarySurface }]}>
                   <View

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Rect, Text as SvgText } from 'react-native-svg';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { TYPOGRAPHY } from '@/theme/tokens';
 import { hapticSelection } from '@/utils/haptics';
 
@@ -19,6 +20,7 @@ interface WeeklyBarChartProps {
 
 export function WeeklyBarChart({ bars, unitSuffix = '', height = 180 }: WeeklyBarChartProps) {
   const { colors } = useTheme();
+  const { t, fmt } = useTranslation();
   const [width, setWidth] = useState(320);
   const [selectedIdx, setSelectedIdx] = useState<number>(bars.length - 1);
 
@@ -53,7 +55,7 @@ export function WeeklyBarChart({ bars, unitSuffix = '', height = 180 }: WeeklyBa
             {selected.displayValue}
           </Text>
           <Text style={[styles.selectedLabel, { color: colors.textSecondary }]}>
-            Week of {selected.label}
+            {fmt(t.profile.weekOf, { label: selected.label })}
           </Text>
         </View>
       )}
@@ -139,7 +141,7 @@ export function WeeklyBarChart({ bars, unitSuffix = '', height = 180 }: WeeklyBa
       <View style={styles.hintRow}>
         <Pressable onPress={() => setSelectedIdx(bars.length - 1)}>
           <Text style={[styles.hintText, { color: colors.textTertiary }]}>
-            Tap any bar to inspect weekly total
+            {t.profile.tapBarHint}
           </Text>
         </Pressable>
       </View>

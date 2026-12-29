@@ -94,7 +94,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rpe_1',
           exerciseId: 'bench_press',
           restSeconds: 150,
-          notes: 'Focus on paused reps at mid-chest.',
+          notes: '',
           sets: [
             { id: 'rs_1', setType: 'W', targetWeight: 40, targetReps: 8, targetRepRange: '6-8' },
             { id: 'rs_2', setType: 'N', targetWeight: 72.5, targetReps: 8, targetRepRange: '6-8' },
@@ -106,7 +106,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rpe_2',
           exerciseId: 'incline_db_press',
           restSeconds: 120,
-          notes: '30 degree bench angle.',
+          notes: '',
           sets: [
             { id: 'rs_5', setType: 'N', targetWeight: 28, targetReps: 10, targetRepRange: '8-12' },
             { id: 'rs_6', setType: 'N', targetWeight: 28, targetReps: 10, targetRepRange: '8-12' },
@@ -117,7 +117,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rpe_3',
           exerciseId: 'overhead_press',
           restSeconds: 120,
-          notes: 'Brace glutes tight.',
+          notes: '',
           sets: [
             { id: 'rs_8', setType: 'W', targetWeight: 30, targetReps: 8, targetRepRange: '8-10' },
             { id: 'rs_9', setType: 'N', targetWeight: 45, targetReps: 8, targetRepRange: '8-10' },
@@ -128,7 +128,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rpe_4',
           exerciseId: 'lateral_raise',
           restSeconds: 60,
-          notes: 'Controlled 2s eccentric.',
+          notes: '',
           sets: [
             { id: 'rs_11', setType: 'N', targetWeight: 10, targetReps: 14, targetRepRange: '12-15' },
             { id: 'rs_12', setType: 'N', targetWeight: 10, targetReps: 14, targetRepRange: '12-15' },
@@ -139,7 +139,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rpe_5',
           exerciseId: 'tricep_pushdown',
           restSeconds: 75,
-          notes: 'Spread rope at bottom.',
+          notes: '',
           sets: [
             { id: 'rs_14', setType: 'N', targetWeight: 25, targetReps: 12, targetRepRange: '10-12' },
             { id: 'rs_15', setType: 'N', targetWeight: 25, targetReps: 12, targetRepRange: '10-12' },
@@ -160,7 +160,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rpl_1',
           exerciseId: 'chin_up',
           restSeconds: 150,
-          notes: 'Full dead hang each rep.',
+          notes: '',
           sets: [
             { id: 'rs_21', setType: 'N', targetWeight: 0, targetReps: 12, targetRepRange: '10-12' },
             { id: 'rs_22', setType: 'N', targetWeight: 0, targetReps: 10, targetRepRange: '8-12' },
@@ -171,7 +171,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rpl_2',
           exerciseId: 'seated_cable_row',
           restSeconds: 120,
-          notes: 'Pause at lower ribs.',
+          notes: '',
           sets: [
             { id: 'rs_24', setType: 'W', targetWeight: 45, targetReps: 10, targetRepRange: '10-12' },
             { id: 'rs_25', setType: 'N', targetWeight: 65, targetReps: 10, targetRepRange: '8-12' },
@@ -193,7 +193,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rpl_4',
           exerciseId: 'barbell_curl',
           restSeconds: 75,
-          notes: 'Keep elbows pinned.',
+          notes: '',
           sets: [
             { id: 'rs_30', setType: 'N', targetWeight: 32.5, targetReps: 10, targetRepRange: '8-10' },
             { id: 'rs_31', setType: 'N', targetWeight: 32.5, targetReps: 9, targetRepRange: '8-10' },
@@ -214,7 +214,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rlg_1',
           exerciseId: 'back_squat',
           restSeconds: 180,
-          notes: 'Below parallel depth.',
+          notes: '',
           sets: [
             { id: 'rs_41', setType: 'W', targetWeight: 60, targetReps: 6, targetRepRange: '6-8' },
             { id: 'rs_42', setType: 'N', targetWeight: 100, targetReps: 6, targetRepRange: '6-8' },
@@ -226,7 +226,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rlg_2',
           exerciseId: 'bulgarian_split_squat',
           restSeconds: 150,
-          notes: '30kg total pair progression.',
+          notes: '',
           sets: [
             { id: 'rs_45', setType: 'N', targetWeight: 28, targetReps: 8, targetRepRange: '8-10' },
             { id: 'rs_46', setType: 'N', targetWeight: 30, targetReps: 10, targetRepRange: '8-10' },
@@ -237,7 +237,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rlg_3',
           exerciseId: 'romanian_deadlift',
           restSeconds: 120,
-          notes: 'Slow eccentric hamstring stretch.',
+          notes: '',
           sets: [
             { id: 'rs_48', setType: 'N', targetWeight: 85, targetReps: 10, targetRepRange: '8-10' },
             { id: 'rs_49', setType: 'N', targetWeight: 85, targetReps: 10, targetRepRange: '8-10' },
@@ -248,7 +248,7 @@ export function createSeedRoutines(): Routine[] {
           id: 'rlg_4',
           exerciseId: 'standing_calf_raise',
           restSeconds: 60,
-          notes: 'Pause in bottom stretch.',
+          notes: '',
           sets: [
             { id: 'rs_51', setType: 'N', targetWeight: 60, targetReps: 15, targetRepRange: '12-15' },
             { id: 'rs_52', setType: 'N', targetWeight: 60, targetReps: 14, targetRepRange: '12-15' },
@@ -341,7 +341,7 @@ export function createSeedWorkouts(): CompletedWorkout[] {
           id: `we_p${idx}_1`,
           exerciseId: 'bench_press',
           restSeconds: 150,
-          notes: idx === 5 ? 'Feeling strong today! Increasing top sets next week.' : '',
+          notes: '',
           sets: [
             makeSet(`s_p${idx}_1a`, 'W', 40, 8, '6-8', 6),
             makeSet(`s_p${idx}_1b`, 'N', benchKg, 8, '6-8', 8),
@@ -394,7 +394,7 @@ export function createSeedWorkouts(): CompletedWorkout[] {
           ],
         },
       ],
-      idx === 5 ? 'Crisp session, great chest pump.' : 'Consistent progressive overload.',
+      idx === 5 ? '' : '',
       prCount
     );
 
@@ -459,7 +459,7 @@ export function createSeedWorkouts(): CompletedWorkout[] {
           ],
         },
       ],
-      'Solid back contraction and clean chin-up progression.',
+      '',
       prCount
     );
 
@@ -524,7 +524,7 @@ export function createSeedWorkouts(): CompletedWorkout[] {
           ],
         },
       ],
-      'Deep squats and heavy split squats.',
+      '',
       prCount
     );
 
@@ -605,7 +605,7 @@ export function createSeedWorkouts(): CompletedWorkout[] {
           ],
         },
       ],
-      'Balanced upper session with crisp tempos.',
+      '',
       prCount
     );
 

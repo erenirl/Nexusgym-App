@@ -20,9 +20,14 @@ function canUseLiquidGlass(): boolean {
   }
 }
 
-export function GlassCard({ children, style, elevated = false, noPadding = false }: GlassCardProps) {
+export function GlassCard({
+  children,
+  style,
+  elevated = false,
+  noPadding = false,
+}: GlassCardProps) {
   const { colors, isDark } = useTheme();
-  const baseStyle: ViewStyle = {
+  const innerStyle: ViewStyle = {
     borderRadius: RADII.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -35,7 +40,7 @@ export function GlassCard({ children, style, elevated = false, noPadding = false
       <GlassView
         glassEffectStyle="regular"
         colorScheme={isDark ? 'dark' : 'light'}
-        style={[baseStyle, style]}
+        style={[innerStyle, style]}
       >
         {children}
       </GlassView>
@@ -45,19 +50,27 @@ export function GlassCard({ children, style, elevated = false, noPadding = false
   return (
     <View
       style={[
-        baseStyle,
         {
-          backgroundColor: elevated ? colors.card : colors.card,
+          borderRadius: RADII.card,
           shadowColor: '#000',
-          shadowOpacity: isDark ? 0.25 : 0.04,
-          shadowRadius: 12,
-          shadowOffset: { width: 0, height: 4 },
-          elevation: isDark ? 0 : 1,
+          shadowOpacity: isDark ? 0.3 : elevated ? 0.1 : 0.04,
+          shadowRadius: elevated ? 16 : 10,
+          shadowOffset: { width: 0, height: elevated ? 6 : 3 },
+          elevation: isDark ? 0 : elevated ? 4 : 1,
         },
         style,
       ]}
     >
-      {children}
+      <View
+        style={[
+          innerStyle,
+          {
+            backgroundColor: elevated && isDark ? colors.tertiarySurface : colors.card,
+          },
+        ]}
+      >
+        {children}
+      </View>
     </View>
   );
 }

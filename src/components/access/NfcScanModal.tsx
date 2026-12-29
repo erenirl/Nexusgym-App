@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -25,6 +25,7 @@ export function NfcScanModal({ visible, memberId, onGranted, onClose }: NfcScanM
   const { colors } = useTheme();
   const [status, setStatus] = useState<'ready' | 'granted'>('ready');
   const [gateName, setGateName] = useState('Main Turnstile A');
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pulse = useSharedValue(0);
 
   useEffect(() => {
@@ -38,8 +39,12 @@ export function NfcScanModal({ visible, memberId, onGranted, onClose }: NfcScanM
     } else {
       cancelAnimation(pulse);
       pulse.value = 0;
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     }
-    return () => cancelAnimation(pulse);
+    return () => {
+      cancelAnimation(pulse);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
   }, [visible, pulse]);
 
   const ring1Style = useAnimatedStyle(() => ({
@@ -61,7 +66,8 @@ export function NfcScanModal({ visible, memberId, onGranted, onClose }: NfcScanM
     setStatus('granted');
     hapticSuccess();
     onGranted(res.gateName);
-    setTimeout(() => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
       onClose();
     }, 1300);
   };

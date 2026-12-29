@@ -1,15 +1,21 @@
 import {
+  ActiveWorkout,
+  AppLanguage,
   CompletedWorkout,
   ExerciseDefinition,
   MuscleGroup,
   MuscleRecoveryInfo,
   PersonalRecord,
+  Routine,
+  SetType,
   WeightUnit,
   WorkoutExercise,
+  WorkoutSet,
 } from '@/types';
 import { ALL_MUSCLES } from '@/theme/tokens';
 import {
   displayWeightNum,
+  formatDurationInput,
   formatShortDate,
   formatVolume,
   formatWeightCompact,
@@ -20,12 +26,23 @@ export type ExerciseMetric = 'heaviest_weight' | 'est_1rm' | 'most_reps' | 'sess
 export type ChartTimeframe = '3M' | '6M' | 'Year' | 'All';
 export type ActivityTimeframe = 'Week' | 'Month' | '3 Months' | '6 Months';
 export type WeeklyBarMetric = 'duration' | 'volume' | 'reps';
+export type RecoveryBand = 'fatigued' | 'recovering' | 'fresh';
 
 export interface SeriesPoint {
   xLabel: string;
   value: number;
   dateIso: string;
   detailLabel: string;
+}
+
+/**
+ * Single source of truth for recovery color/band thresholds across
+ * computeMuscleRecovery, MuscleBodyMap, and HomeScreen.
+ */
+export function getRecoveryBand(recoveryPct: number): RecoveryBand {
+  if (recoveryPct < 55) return 'fatigued';
+  if (recoveryPct < 80) return 'recovering';
+  return 'fresh';
 }
 
 export function calcEpley1RM(weightKg: number, reps: number): number {
@@ -67,27 +84,63 @@ export function calcWorkoutReps(exercises: WorkoutExercise[]): number {
   return reps;
 }
 
+/**
+ * Returns the exact prior set from the most recent completed workout containing
+ * exerciseId. Matches warmup sets by warmup index and working sets by working
+ * index, returning null when the current set index did not exist previously.
+ */
 export function getPreviousSetLookup(
   exerciseId: string,
-  setIndex: number,
-  completedWorkouts: CompletedWorkout[],
-  unit: WeightUnit
-): { weight: number; reps: number; formatted: string } | null {
-  const sorted = [...completedWorkouts].sort(
-    (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
-  );
-  for (const w of sorted) {
+  setType: SetType,
+  typeIndex: number,
+  sortedWorkouts: CompletedWorkout[],
+  unit: WeightUnit,
+  exerciseDef?: ExerciseDefinition
+): { weight: number; reps: number; durationSeconds?: number; formatted: string } | null {
+  for (const w of sortedWorkouts) {
     const match = w.exercises.find((e) => e.exerciseId === exerciseId);
     if (!match) continue;
     const completedSets = match.sets.filter((s) => s.completed);
-    const target = completedSets[setIndex] ?? completedSets[completedSets.length - 1];
-    if (target) {
-      const formatted =
-        target.weight > 0
-          ? `${formatWeightCompact(target.weight, unit)} × ${target.reps}`
-          : `${target.reps} reps`;
-      return { weight: target.weight, reps: target.reps, formatted };
+    const matchingPool =
+      setType === 'W'
+        ? completedSets.filter((s) => s.setType === 'W')
+        : completedSets.filter((s) => s.setType !== 'W');
+    const target = matchingPool[typeIndex];
+    if (!target) return null;
+
+    if (exerciseDef?.trackingType === 'duration') {
+      const dur = target.durationSeconds ?? 0;
+      if (dur <= 0) return null;
+      return {
+        weight: 0,
+        reps: 0,
+        durationSeconds: dur,
+        formatted: formatDurationInput(dur),
+      };
     }
+
+    if (exerciseDef?.trackingType === 'bodyweight_reps') {
+      return {
+        weight: 0,
+        reps: target.reps,
+        formatted: `${target.reps} reps`,
+      };
+    }
+
+    if (exerciseDef?.trackingType === 'weighted_bodyweight') {
+      const prefix = target.weight > 0 ? `+${formatWeightCompact(target.weight, unit)}` : 'BW';
+      return {
+        weight: target.weight,
+        reps: target.reps,
+        formatted: `${prefix} × ${target.reps}`,
+      };
+    }
+
+    const formatted =
+      target.weight > 0
+        ? `${formatWeightCompact(target.weight, unit)} × ${target.reps}`
+        : `${target.reps} reps`;
+    return { weight: target.weight, reps: target.reps, formatted };
   }
   return null;
 }
@@ -97,7 +150,8 @@ export function computeExercisePRs(
   completedWorkouts: CompletedWorkout[],
   unit: WeightUnit,
   isBodyweight = false,
-  yearFilter?: number
+  yearFilter?: number,
+  isDuration = false
 ): PersonalRecord[] {
   let bestWeight = 0;
   let bestWeightDate = '';
@@ -107,6 +161,8 @@ export function computeExercisePRs(
   let bestRepsDate = '';
   let bestVolume = 0;
   let bestVolumeDate = '';
+  let bestDuration = 0;
+  let bestDurationDate = '';
 
   for (const w of completedWorkouts) {
     if (yearFilter !== undefined && new Date(w.completedAt).getFullYear() !== yearFilter) {
@@ -117,6 +173,14 @@ export function computeExercisePRs(
     let sessionVol = 0;
     for (const s of ex.sets) {
       if (!s.completed || s.setType === 'W') continue;
+      if (isDuration) {
+        const dur = s.durationSeconds ?? 0;
+        if (dur > bestDuration) {
+          bestDuration = dur;
+          bestDurationDate = w.completedAt;
+        }
+        continue;
+      }
       if (s.weight > bestWeight) {
         bestWeight = s.weight;
         bestWeightDate = w.completedAt;
@@ -138,6 +202,19 @@ export function computeExercisePRs(
       bestVolume = sessionVol;
       bestVolumeDate = w.completedAt;
     }
+  }
+
+  if (isDuration) {
+    if (bestDuration <= 0) return [];
+    return [
+      {
+        label: 'Longest Hold',
+        type: 'longest_duration',
+        value: bestDuration,
+        displayValue: formatDurationInput(bestDuration),
+        dateIso: bestDurationDate,
+      },
+    ];
   }
 
   const prs: PersonalRecord[] = [];
@@ -180,35 +257,80 @@ export function computeExercisePRs(
   return prs;
 }
 
+/**
+ * Checks whether a working set beats prior history AND earlier completed sets
+ * in the same session. Returns false for a brand-new exercise with zero history.
+ */
 export function isSetLivePR(
   exerciseId: string,
   weight: number,
   reps: number,
-  completedWorkouts: CompletedWorkout[]
+  completedWorkouts: CompletedWorkout[],
+  sameSessionPriorSets: WorkoutSet[] = [],
+  durationSeconds?: number
 ): boolean {
-  if (reps <= 0) return false;
   let priorBestWeight = 0;
   let priorBest1RM = 0;
   let priorBestReps = 0;
+  let priorBestDuration = 0;
   let foundAny = false;
+
+  const inspect = (s: WorkoutSet) => {
+    if (!s.completed || s.setType === 'W') return;
+    foundAny = true;
+    if (s.weight > priorBestWeight) priorBestWeight = s.weight;
+    const e1 = calcEpley1RM(s.weight, s.reps);
+    if (e1 > priorBest1RM) priorBest1RM = e1;
+    if (s.reps > priorBestReps) priorBestReps = s.reps;
+    if ((s.durationSeconds ?? 0) > priorBestDuration) {
+      priorBestDuration = s.durationSeconds ?? 0;
+    }
+  };
 
   for (const w of completedWorkouts) {
     const ex = w.exercises.find((e) => e.exerciseId === exerciseId);
     if (!ex) continue;
-    for (const s of ex.sets) {
-      if (!s.completed || s.setType === 'W') continue;
-      foundAny = true;
-      if (s.weight > priorBestWeight) priorBestWeight = s.weight;
-      const e1 = calcEpley1RM(s.weight, s.reps);
-      if (e1 > priorBest1RM) priorBest1RM = e1;
-      if (s.reps > priorBestReps) priorBestReps = s.reps;
-    }
+    ex.sets.forEach(inspect);
   }
-  if (!foundAny) return true;
+
+  // Brand-new exercise with zero history -> do not spam PR badges on every set
+  if (!foundAny) return false;
+
+  // Include earlier sets completed in the same session to avoid duplicate PRs
+  sameSessionPriorSets.forEach(inspect);
+
+  if (durationSeconds && durationSeconds > 0) {
+    return durationSeconds > priorBestDuration;
+  }
+  if (reps <= 0) return false;
   if (weight > 0 && weight > priorBestWeight) return true;
   if (weight > 0 && calcEpley1RM(weight, reps) > priorBest1RM + 0.25) return true;
   if (weight === 0 && reps > priorBestReps) return true;
   return false;
+}
+
+export function recomputeExerciseSetPRs(
+  exerciseId: string,
+  sets: WorkoutSet[],
+  priorWorkouts: CompletedWorkout[],
+  enabled: boolean
+): WorkoutSet[] {
+  const seenCompleted: WorkoutSet[] = [];
+  return sets.map((st) => {
+    if (!st.completed || st.setType === 'W' || !enabled) {
+      return { ...st, isPR: false };
+    }
+    const pr = isSetLivePR(
+      exerciseId,
+      st.weight,
+      st.reps,
+      priorWorkouts,
+      seenCompleted,
+      st.durationSeconds
+    );
+    seenCompleted.push(st);
+    return { ...st, isPR: pr };
+  });
 }
 
 export function computeWorkoutNewPRCount(
@@ -217,13 +339,16 @@ export function computeWorkoutNewPRCount(
 ): number {
   let count = 0;
   for (const ex of exercises) {
+    const seen: WorkoutSet[] = [];
     let hitForExercise = false;
     for (const s of ex.sets) {
       if (!s.completed || s.setType === 'W') continue;
-      if (isSetLivePR(ex.exerciseId, s.weight, s.reps, priorWorkouts)) {
+      if (
+        isSetLivePR(ex.exerciseId, s.weight, s.reps, priorWorkouts, seen, s.durationSeconds)
+      ) {
         hitForExercise = true;
-        break;
       }
+      seen.push(s);
     }
     if (hitForExercise) count += 1;
   }
@@ -232,8 +357,7 @@ export function computeWorkoutNewPRCount(
 
 /**
  * 96-hour exponential decay muscle recovery model.
- * Primary muscle = 1.0x load per completed working set (0.4x for warmup).
- * Secondary muscle = 0.5x load per completed working set.
+ * Uses getRecoveryBand() so status, heatmap, and detail cards always agree.
  */
 export function computeMuscleRecovery(
   completedWorkouts: CompletedWorkout[],
@@ -285,8 +409,7 @@ export function computeMuscleRecovery(
     const recoveryPct = Math.round((100 - fatiguePct) * 10) / 10;
     const daysToFull =
       fatiguePct <= 5 ? 0 : Math.round(((fatiguePct / 100) * 3.8 + 0.3) * 10) / 10;
-    const status: MuscleRecoveryInfo['status'] =
-      recoveryPct < 60 ? 'fatigued' : recoveryPct < 85 ? 'recovering' : 'fresh';
+    const status = getRecoveryBand(recoveryPct);
     result[m] = {
       muscle: m,
       recoveryPct,
@@ -304,7 +427,9 @@ export function computeExerciseSeries(
   completedWorkouts: CompletedWorkout[],
   metric: ExerciseMetric,
   timeframe: ChartTimeframe,
-  unit: WeightUnit
+  unit: WeightUnit,
+  language: AppLanguage = 'en',
+  isDuration = false
 ): SeriesPoint[] {
   const now = Date.now();
   const maxDays =
@@ -323,7 +448,10 @@ export function computeExerciseSeries(
 
     let value = 0;
     let detailLabel = '';
-    if (metric === 'heaviest_weight') {
+    if (isDuration) {
+      value = Math.max(...sets.map((s) => s.durationSeconds ?? 0));
+      detailLabel = formatDurationInput(value);
+    } else if (metric === 'heaviest_weight') {
       const maxKg = Math.max(...sets.map((s) => s.weight));
       value = displayWeightNum(maxKg, unit);
       detailLabel = `${value} ${unit}`;
@@ -341,7 +469,7 @@ export function computeExerciseSeries(
     }
 
     points.push({
-      xLabel: formatShortDate(w.completedAt),
+      xLabel: formatShortDate(w.completedAt, language),
       value,
       dateIso: w.completedAt,
       detailLabel,
@@ -354,10 +482,10 @@ export function computeWeeklyBars(
   completedWorkouts: CompletedWorkout[],
   metric: WeeklyBarMetric,
   unit: WeightUnit,
-  weeks = 12
+  weeks = 12,
+  language: AppLanguage = 'en'
 ): { label: string; value: number; displayValue: string }[] {
   const now = new Date();
-  // Start of current week (Monday)
   const day = now.getDay();
   const diffToMon = day === 0 ? 6 : day - 1;
   const currentMon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMon);
@@ -368,7 +496,7 @@ export function computeWeeklyBars(
     const start = new Date(currentMon.getTime() - i * 7 * 86400000);
     const end = new Date(start.getTime() + 7 * 86400000);
     buckets.push({
-      label: formatShortDate(start.toISOString()),
+      label: formatShortDate(start.toISOString(), language),
       startMs: start.getTime(),
       endMs: end.getTime(),
       raw: 0,
@@ -387,20 +515,23 @@ export function computeWeeklyBars(
   return buckets.map((b) => {
     if (metric === 'duration') {
       const hrs = Math.round(b.raw * 10) / 10;
-      return { label: b.label, value: hrs, displayValue: `${hrs} hrs` };
+      const unitLbl = language === 'tr' ? 'sa' : 'hrs';
+      return { label: b.label, value: hrs, displayValue: `${hrs} ${unitLbl}` };
     }
     if (metric === 'volume') {
       const val = Math.round(displayWeightNum(b.raw, unit));
       return { label: b.label, value: val, displayValue: formatVolume(b.raw, unit) };
     }
     const reps = Math.round(b.raw);
-    return { label: b.label, value: reps, displayValue: `${reps} reps` };
+    const unitLbl = language === 'tr' ? 'tekrar' : 'reps';
+    return { label: b.label, value: reps, displayValue: `${reps} ${unitLbl}` };
   });
 }
 
 export function computeActivitySeries(
   completedWorkouts: CompletedWorkout[],
-  timeframe: ActivityTimeframe
+  timeframe: ActivityTimeframe,
+  language: AppLanguage = 'en'
 ): SeriesPoint[] {
   const now = Date.now();
   const days =
@@ -413,19 +544,21 @@ export function computeActivitySeries(
   return filtered.map((w) => {
     cumulativeMin += Math.round(w.durationSeconds / 60);
     return {
-      xLabel: formatShortDate(w.completedAt),
+      xLabel: formatShortDate(w.completedAt, language),
       value: cumulativeMin,
       dateIso: w.completedAt,
-      detailLabel: `${Math.round(cumulativeMin / 60 * 10) / 10}h total`,
+      detailLabel: `${Math.round((cumulativeMin / 60) * 10) / 10}h total`,
     };
   });
 }
 
-export function computeRolling7Days(completedWorkouts: CompletedWorkout[]): {
+export function computeRolling7Days(
+  completedWorkouts: CompletedWorkout[],
+  letters: string[] = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+): {
   days: { letter: string; key: string; completed: boolean }[];
   count: number;
 } {
-  const letters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   const workoutKeys = new Set(completedWorkouts.map((w) => getDayKey(new Date(w.completedAt))));
   const now = new Date();
   const days: { letter: string; key: string; completed: boolean }[] = [];
@@ -440,17 +573,35 @@ export function computeRolling7Days(completedWorkouts: CompletedWorkout[]): {
   return { days, count };
 }
 
-export function computeStreakDays(completedWorkouts: CompletedWorkout[]): number {
+function startOfWeekMs(date: Date): number {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = d.getDay();
+  const diff = day === 0 ? 6 : day - 1;
+  d.setDate(d.getDate() - diff);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/**
+ * Computes consecutive weeks with >= 1 workout scanning full history (no 12-week cap).
+ */
+export function computeWeeklyStreak(completedWorkouts: CompletedWorkout[]): number {
   if (completedWorkouts.length === 0) return 0;
-  // Count consecutive weeks with >= 2 workouts (realistic gym streak)
-  const weeks = computeWeeklyBars(completedWorkouts, 'duration', 'kg', 12);
+  const activeWeeks = new Set(
+    completedWorkouts.map((w) => startOfWeekMs(new Date(w.completedAt)))
+  );
+  const currentWeek = startOfWeekMs(new Date());
+  const ONE_WEEK = 7 * 86400000;
+  let cursor = activeWeeks.has(currentWeek) ? currentWeek : currentWeek - ONE_WEEK;
   let streak = 0;
-  for (let i = weeks.length - 1; i >= 0; i--) {
-    if (weeks[i].value > 0) streak += 1;
-    else if (i < weeks.length - 1) break;
+  while (activeWeeks.has(cursor)) {
+    streak += 1;
+    cursor -= ONE_WEEK;
   }
   return streak;
 }
+
+export const computeStreakDays = computeWeeklyStreak;
 
 export function getTrainedMusclesForExercises(
   exercises: WorkoutExercise[],
@@ -473,4 +624,25 @@ export function getTrainedMusclesForExercises(
     primary: Array.from(primarySet),
     secondary: Array.from(secondarySet),
   };
+}
+
+export function hasRoutineChanged(active: ActiveWorkout, routine: Routine): boolean {
+  const completedExercises = active.exercises.filter((e) => e.sets.some((s) => s.completed));
+  if (completedExercises.length !== routine.exercises.length) return true;
+  for (let i = 0; i < completedExercises.length; i++) {
+    const ae = completedExercises[i];
+    const re = routine.exercises[i];
+    if (ae.exerciseId !== re.exerciseId) return true;
+    const doneSets = ae.sets.filter((s) => s.completed);
+    if (doneSets.length !== re.sets.length) return true;
+    for (let j = 0; j < doneSets.length; j++) {
+      const ds = doneSets[j];
+      const rs = re.sets[j];
+      if (ds.setType !== rs.setType) return true;
+      if (Math.abs((ds.weight || 0) - (rs.targetWeight || 0)) > 0.01) return true;
+      if ((ds.reps || 0) !== (rs.targetReps || 0)) return true;
+      if ((ds.durationSeconds || 0) !== (rs.targetDurationSeconds || 0)) return true;
+    }
+  }
+  return false;
 }

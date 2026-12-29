@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -11,11 +12,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, Copy, Palette, PartyPopper, Share2, Trophy } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
-import { EXERCISE_MAP } from '@/data/exercises';
+import { getExerciseLookup } from '@/data/exercises';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import {
   computeRolling7Days,
@@ -30,15 +33,29 @@ export default function WorkoutCompleteScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const { width } = useWindowDimensions();
   const { colors, isDark } = useTheme();
+  const { t, language, fmt } = useTranslation();
 
   const completedWorkouts = useAppStore((s) => s.completedWorkouts);
   const lastFinishedWorkoutId = useAppStore((s) => s.lastFinishedWorkoutId);
+  const customExercises = useAppStore((s) => s.customExercises);
   const user = useAppStore((s) => s.user);
   const unit = useAppStore((s) => s.settings.weightUnit);
 
   const [cardIndex, setCardIndex] = useState(0);
   const [darkCard, setDarkCard] = useState(isDark);
   const [copiedToast, setCopiedToast] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const exerciseLookup = useMemo(
+    () => getExerciseLookup(customExercises),
+    [customExercises]
+  );
 
   const workout = useMemo(() => {
     const targetId = params.id || lastFinishedWorkoutId;
@@ -51,17 +68,17 @@ export default function WorkoutCompleteScreen() {
   const trained = useMemo(
     () =>
       workout
-        ? getTrainedMusclesForExercises(workout.exercises, EXERCISE_MAP, true)
+        ? getTrainedMusclesForExercises(workout.exercises, exerciseLookup, true)
         : { primary: [], secondary: [] },
-    [workout]
+    [workout, exerciseLookup]
   );
 
   const rolling7 = useMemo(
-    () => computeRolling7Days(completedWorkouts),
-    [completedWorkouts]
+    () => computeRolling7Days(completedWorkouts, t.weekdaysLetter),
+    [completedWorkouts, t.weekdaysLetter]
   );
 
-  const cardWidth = Math.min(340, width - 48);
+  const cardWidth = Math.min(340, (Platform.OS === 'web' ? Math.min(width, 430) : width) - 48);
   const cardBg = darkCard ? '#1C1C1E' : '#FFFFFF';
   const cardText = darkCard ? '#FFFFFF' : '#000000';
   const cardSub = darkCard ? '#8E8E93' : '#6C6C70';
@@ -88,10 +105,22 @@ export default function WorkoutCompleteScreen() {
     }
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
+    try {
+      await Clipboard.setStringAsync(summaryText);
+    } catch {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+          await navigator.clipboard.writeText(summaryText);
+        }
+      } catch {
+        // Ignore clipboard denial
+      }
+    }
     hapticSuccess();
     setCopiedToast(true);
-    setTimeout(() => setCopiedToast(false), 1800);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedToast(false), 1800);
   };
 
   if (!workout) {
@@ -102,7 +131,7 @@ export default function WorkoutCompleteScreen() {
             onPress={() => router.replace('/(tabs)')}
             style={[styles.doneBtn, { backgroundColor: colors.accent, paddingHorizontal: 32 }]}
           >
-            <Text style={styles.doneText}>Done</Text>
+            <Text style={styles.doneText}>{t.common.done}</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -113,9 +142,9 @@ export default function WorkoutCompleteScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.canvas }]} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <PartyPopper size={28} color={colors.gold} />
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Nice work!</Text>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{t.routine.niceWork}</Text>
         <Text style={[styles.sub, TYPOGRAPHY.tabularNums, { color: colors.textSecondary }]}>
-          This is your {ordinal(completedWorkouts.length)} workout
+          {fmt(t.routine.nthWorkout, { n: ordinal(completedWorkouts.length, language) })}
         </Text>
       </View>
 
@@ -301,7 +330,7 @@ export default function WorkoutCompleteScreen() {
       {/* Share Action Row */}
       <View style={styles.actionsWrap}>
         <Text style={[styles.shareHeading, { color: colors.textSecondary }]}>
-          {copiedToast ? 'Summary copied!' : 'Share workout · Tag @nexusgym'}
+          {copiedToast ? t.routine.copied : t.routine.shareTag}
         </Text>
         <View style={styles.shareIcons}>
           <Pressable
@@ -333,7 +362,7 @@ export default function WorkoutCompleteScreen() {
           onPress={() => router.replace('/(tabs)')}
           style={[styles.doneBtn, { backgroundColor: colors.accent }]}
         >
-          <Text style={styles.doneText}>Done</Text>
+          <Text style={styles.doneText}>{t.common.done}</Text>
         </Pressable>
       </View>
     </SafeAreaView>

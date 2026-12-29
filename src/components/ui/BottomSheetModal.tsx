@@ -1,17 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Modal,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import {
-  Gesture,
-  GestureDetector,
-  GestureHandlerRootView,
-} from 'react-native-gesture-handler';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   runOnJS,
@@ -22,6 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTheme } from '@/theme/ThemeContext';
 import { SPRING_SHEET } from '@/theme/motion';
+import { OverlayHost } from './OverlayPortal';
 
 interface BottomSheetModalProps {
   visible: boolean;
@@ -43,7 +39,7 @@ export function BottomSheetModal({
   const [mounted, setMounted] = useState(visible);
 
   const backdropOpacity = useSharedValue(0);
-  const translateY = useSharedValue(screenHeight);
+  const translateY = useSharedValue(Math.max(480, screenHeight * 0.7));
 
   const finishClose = useCallback(() => {
     setMounted(false);
@@ -51,10 +47,10 @@ export function BottomSheetModal({
 
   const animateClose = useCallback(
     (notifyParent: boolean) => {
-      backdropOpacity.value = withTiming(0, { duration: 180 });
+      backdropOpacity.value = withTiming(0, { duration: 170 });
       translateY.value = withTiming(
         Math.max(480, screenHeight * 0.75),
-        { duration: 210, easing: Easing.in(Easing.cubic) },
+        { duration: 200, easing: Easing.in(Easing.cubic) },
         (finished) => {
           if (finished) {
             runOnJS(finishClose)();
@@ -88,10 +84,10 @@ export function BottomSheetModal({
     })
     .onEnd((e) => {
       if (e.translationY > 90 || e.velocityY > 600) {
-        backdropOpacity.value = withTiming(0, { duration: 180 });
+        backdropOpacity.value = withTiming(0, { duration: 170 });
         translateY.value = withTiming(
           Math.max(480, screenHeight * 0.75),
-          { duration: 200, easing: Easing.in(Easing.cubic) },
+          { duration: 190, easing: Easing.in(Easing.cubic) },
           (finished) => {
             if (finished) {
               runOnJS(finishClose)();
@@ -112,61 +108,63 @@ export function BottomSheetModal({
     transform: [{ translateY: translateY.value }],
   }));
 
-  if (!mounted) return null;
+  const overlayContent = mounted ? (
+    <View style={styles.root} pointerEvents="box-none">
+      <Animated.View style={[styles.backdrop, backdropStyle]}>
+        <Pressable
+          style={styles.backdropPress}
+          onPress={() => animateClose(true)}
+        />
+      </Animated.View>
+
+      <View style={styles.anchor} pointerEvents="box-none">
+        <Animated.View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.card,
+              borderColor: isDark ? 'rgba(255,255,255,0.14)' : colors.border,
+            },
+            sheetStyle,
+          ]}
+        >
+          <GestureDetector gesture={pan}>
+            <View style={styles.dragArea}>
+              <View
+                style={[
+                  styles.handle,
+                  { backgroundColor: isDark ? '#48484A' : '#D1D1D6' },
+                ]}
+              />
+              {title ? (
+                <Text style={[styles.title, { color: colors.textPrimary }]}>
+                  {title}
+                </Text>
+              ) : null}
+              {subtitle ? (
+                <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
+          </GestureDetector>
+
+          <View style={styles.body}>{children}</View>
+        </Animated.View>
+      </View>
+    </View>
+  ) : null;
 
   return (
-    <Modal
-      visible={mounted}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={() => animateClose(true)}
+    <OverlayHost
+      active={mounted}
+      onBackPress={() => {
+        animateClose(true);
+        return true;
+      }}
     >
-      <GestureHandlerRootView style={styles.root}>
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <Pressable
-            style={styles.backdropPress}
-            onPress={() => animateClose(true)}
-          />
-        </Animated.View>
-
-        <View style={styles.anchor} pointerEvents="box-none">
-          <Animated.View
-            style={[
-              styles.sheet,
-              {
-                backgroundColor: colors.card,
-                borderColor: isDark ? 'rgba(255,255,255,0.14)' : colors.border,
-              },
-              sheetStyle,
-            ]}
-          >
-            <GestureDetector gesture={pan}>
-              <View style={styles.dragArea}>
-                <View
-                  style={[
-                    styles.handle,
-                    { backgroundColor: isDark ? '#48484A' : '#D1D1D6' },
-                  ]}
-                />
-                {title ? (
-                  <Text style={[styles.title, { color: colors.textPrimary }]}>
-                    {title}
-                  </Text>
-                ) : null}
-                {subtitle ? (
-                  <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                    {subtitle}
-                  </Text>
-                ) : null}
-              </View>
-            </GestureDetector>
-
-            <View style={styles.body}>{children}</View>
-          </Animated.View>
-        </View>
-      </GestureHandlerRootView>
-    </Modal>
+      {overlayContent}
+    </OverlayHost>
   );
 }
 

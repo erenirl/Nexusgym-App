@@ -2,42 +2,57 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Copy, Edit3, MoreHorizontal, Play, Plus, Trash2 } from 'lucide-react-native';
+import {
+  ChevronDown,
+  ChevronRight,
+  ClipboardList,
+  MoreHorizontal,
+  Plus,
+} from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
-import { EXERCISE_MAP } from '@/data/exercises';
+import { getExerciseById } from '@/data/exercises';
 import { useTheme } from '@/theme/ThemeContext';
-import { RADII, TYPOGRAPHY } from '@/theme/tokens';
-import { GlassCard } from '@/components/ui/GlassCard';
+import { useTranslation } from '@/i18n';
+import { RADII } from '@/theme/tokens';
 import { ActionSheetModal } from '@/components/ui/ActionSheetModal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { ActiveWorkoutConflictSheet } from '@/components/workout/ActiveWorkoutConflictSheet';
 import { hapticLight } from '@/utils/haptics';
 
 export default function WorkoutTabScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t, fmt } = useTranslation();
+
   const routines = useAppStore((s) => s.routines);
+  const customExercises = useAppStore((s) => s.customExercises);
   const hasActiveWorkout = useAppStore((s) => Boolean(s.activeWorkout));
   const startEmptyWorkout = useAppStore((s) => s.startEmptyWorkout);
   const startWorkoutFromRoutine = useAppStore((s) => s.startWorkoutFromRoutine);
   const duplicateRoutine = useAppStore((s) => s.duplicateRoutine);
   const deleteRoutine = useAppStore((s) => s.deleteRoutine);
 
+  const [routinesExpanded, setRoutinesExpanded] = useState(true);
   const [menuRoutineId, setMenuRoutineId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pendingStart, setPendingStart] = useState<{ type: 'empty' | 'routine'; id?: string } | null>(null);
 
   const menuRoutine = routines.find((r) => r.id === menuRoutineId);
 
-  const handleStartEmpty = () => {
+  const launchNow = (req: { type: 'empty' | 'routine'; id?: string }) => {
     hapticLight();
-    startEmptyWorkout('Quick Workout');
+    if (req.type === 'routine' && req.id) startWorkoutFromRoutine(req.id);
+    else startEmptyWorkout(t.workout.quickWorkoutName);
     router.push('/active-workout');
   };
 
-  const handleStartRoutine = (id: string) => {
-    hapticLight();
-    startWorkoutFromRoutine(id);
-    router.push('/active-workout');
+  const requestStart = (req: { type: 'empty' | 'routine'; id?: string }) => {
+    if (hasActiveWorkout) {
+      setPendingStart(req);
+      return;
+    }
+    launchNow(req);
   };
 
   return (
@@ -49,108 +64,115 @@ export default function WorkoutTabScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>Workout</Text>
-          <Pressable
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{t.workout.title}</Text>
+
+        {/* Routines Header + Side-by-Side Buttons (picture 2) */}
+        <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
+          {t.workout.routines}
+        </Text>
+
+        <View style={styles.topActionRow}>
+          <AnimatedPressable
+            haptic="light"
             onPress={() => router.push('/routine-editor')}
-            style={[styles.newBtn, { backgroundColor: colors.accentSoft }]}
+            style={[styles.topActionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
           >
-            <Plus size={16} color={colors.accent} />
-            <Text style={[styles.newBtnText, { color: colors.accent }]}>New Routine</Text>
-          </Pressable>
+            <ClipboardList size={18} color={colors.textPrimary} />
+            <Text style={[styles.topActionText, { color: colors.textPrimary }]} numberOfLines={1}>
+              {t.workout.newRoutine}
+            </Text>
+          </AnimatedPressable>
+
+          <AnimatedPressable
+            haptic="light"
+            onPress={() => requestStart({ type: 'empty' })}
+            style={[styles.topActionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <Plus size={19} color={colors.textPrimary} />
+            <Text style={[styles.topActionText, { color: colors.textPrimary }]} numberOfLines={1}>
+              {t.workout.startEmpty}
+            </Text>
+          </AnimatedPressable>
         </View>
 
-        {/* Quick Start */}
-        <GlassCard style={styles.quickCard}>
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>QUICK START</Text>
-          <Pressable
-            onPress={handleStartEmpty}
-            style={[styles.primaryStartBtn, { backgroundColor: colors.accent }]}
-          >
-            <Plus size={18} color="#FFFFFF" />
-            <Text style={styles.primaryStartText}>Start Empty Workout</Text>
-          </Pressable>
-        </GlassCard>
-
-        {/* Saved Routines */}
-        <View style={styles.routinesHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-            My Routines ({routines.length})
+        {/* Collapsible My Routines (N) */}
+        <Pressable
+          onPress={() => setRoutinesExpanded((v) => !v)}
+          style={styles.collapseRow}
+        >
+          {routinesExpanded ? (
+            <ChevronDown size={18} color={colors.textSecondary} />
+          ) : (
+            <ChevronRight size={18} color={colors.textSecondary} />
+          )}
+          <Text style={[styles.collapseText, { color: colors.textSecondary }]}>
+            {fmt(t.workout.myRoutines, { n: routines.length })}
           </Text>
-        </View>
+        </Pressable>
 
-        <View style={styles.list}>
-          {routines.map((rt) => {
-            const summaryNames = rt.exercises
-              .slice(0, 4)
-              .map((ex) => EXERCISE_MAP[ex.exerciseId]?.name ?? '')
-              .filter(Boolean)
-              .join(', ');
-            const totalSets = rt.exercises.reduce((acc, ex) => acc + ex.sets.length, 0);
-            const firstRepRange = rt.exercises[0]?.sets[0]?.targetRepRange || '8-12';
+        {routinesExpanded && (
+          <View style={styles.list}>
+            {routines.map((rt) => {
+              const summaryNames = rt.exercises
+                .map((ex) => getExerciseById(ex.exerciseId, customExercises)?.name ?? '')
+                .filter(Boolean)
+                .join(', ');
 
-            return (
-              <AnimatedPressable
-                key={rt.id}
-                pressScale={0.985}
-                onPress={() =>
-                  router.push({ pathname: '/routine/[id]', params: { id: rt.id } })
-                }
-              >
-                <GlassCard style={styles.routineCard}>
+              return (
+                <View
+                  key={rt.id}
+                  style={[
+                    styles.routineCard,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                >
                   <View style={styles.rtTop}>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.rtTitleRow}>
-                        <Text style={[styles.rtName, { color: colors.textPrimary }]}>{rt.name}</Text>
-                        <View style={[styles.tagPill, { backgroundColor: colors.accentSoft }]}>
-                          <Text style={[styles.tagText, { color: colors.accent }]}>{rt.splitTag}</Text>
-                        </View>
-                      </View>
-                      <Text style={[styles.rtMeta, TYPOGRAPHY.tabularNums, { color: colors.textSecondary }]}>
-                        {rt.exercises.length} exercises · {totalSets} sets · Target {firstRepRange} reps
+                    <Pressable
+                      onPress={() =>
+                        router.push({ pathname: '/routine/[id]', params: { id: rt.id } })
+                      }
+                      style={styles.rtInfoTap}
+                    >
+                      <Text style={[styles.rtName, { color: colors.textPrimary }]} numberOfLines={1}>
+                        {rt.name}
                       </Text>
-                    </View>
+                      <Text style={[styles.rtExercises, { color: colors.textSecondary }]} numberOfLines={2}>
+                        {summaryNames || t.workout.emptyHint}
+                      </Text>
+                    </Pressable>
                     <AnimatedPressable
                       haptic="selection"
                       pressScale={0.9}
                       onPress={() => setMenuRoutineId(rt.id)}
                       style={styles.moreBtn}
-                      accessibilityLabel="Routine options"
+                      accessibilityLabel={t.workout.routineOptions}
                     >
                       <MoreHorizontal size={20} color={colors.textSecondary} />
                     </AnimatedPressable>
                   </View>
 
-                  <Text style={[styles.rtExercises, { color: colors.textTertiary }]} numberOfLines={2}>
-                    {summaryNames || 'Tap Edit to add exercises.'}
-                  </Text>
-
-                  <View style={styles.rtActions}>
-                    <AnimatedPressable
-                      haptic="light"
-                      onPress={() => handleStartRoutine(rt.id)}
-                      style={[styles.startRtBtn, { backgroundColor: colors.accent }]}
-                    >
-                      <Play size={15} color="#FFFFFF" fill="#FFFFFF" />
-                      <Text style={styles.startRtText}>Start Routine</Text>
-                    </AnimatedPressable>
-                    <AnimatedPressable
-                      haptic="selection"
-                      onPress={() =>
-                        router.push({ pathname: '/routine-editor', params: { id: rt.id } })
-                      }
-                      style={[styles.editRtBtn, { backgroundColor: colors.tertiarySurface }]}
-                    >
-                      <Edit3 size={15} color={colors.textPrimary} />
-                      <Text style={[styles.editRtText, { color: colors.textPrimary }]}>Edit</Text>
-                    </AnimatedPressable>
-                  </View>
-                </GlassCard>
-              </AnimatedPressable>
-            );
-          })}
-        </View>
+                  <AnimatedPressable
+                    haptic="light"
+                    onPress={() => requestStart({ type: 'routine', id: rt.id })}
+                    style={[styles.startRtBtn, { backgroundColor: colors.accent }]}
+                  >
+                    <Text style={styles.startRtText}>{t.workout.startRoutine}</Text>
+                  </AnimatedPressable>
+                </View>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
+
+      <ActiveWorkoutConflictSheet
+        visible={Boolean(pendingStart)}
+        onResume={() => router.push('/active-workout')}
+        onStartNew={() => {
+          if (pendingStart) launchNow(pendingStart);
+        }}
+        onCancel={() => setPendingStart(null)}
+      />
 
       <ActionSheetModal
         visible={Boolean(menuRoutineId)}
@@ -158,7 +180,7 @@ export default function WorkoutTabScreen() {
         onClose={() => setMenuRoutineId(null)}
         actions={[
           {
-            label: 'Edit Routine',
+            label: t.workout.editRoutine,
             onPress: () => {
               if (menuRoutineId) {
                 router.push({ pathname: '/routine-editor', params: { id: menuRoutineId } });
@@ -166,13 +188,13 @@ export default function WorkoutTabScreen() {
             },
           },
           {
-            label: 'Duplicate Routine',
+            label: t.workout.duplicateRoutine,
             onPress: () => {
               if (menuRoutineId) duplicateRoutine(menuRoutineId);
             },
           },
           {
-            label: 'Delete Routine',
+            label: t.workout.deleteRoutine,
             destructive: true,
             onPress: () => {
               if (menuRoutineId) setConfirmDeleteId(menuRoutineId);
@@ -183,9 +205,10 @@ export default function WorkoutTabScreen() {
 
       <ConfirmModal
         visible={Boolean(confirmDeleteId)}
-        title="Delete Routine?"
-        message="Past completed workouts will stay in your history, but this template will be removed."
-        confirmLabel="Delete"
+        title={t.workout.deleteRoutineTitle}
+        message={t.workout.deleteRoutineMsg}
+        confirmLabel={t.common.delete}
+        cancelLabel={t.common.cancel}
         destructive
         onCancel={() => setConfirmDeleteId(null)}
         onConfirm={() => {
@@ -199,61 +222,48 @@ export default function WorkoutTabScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { padding: 16, gap: 14, paddingBottom: 32 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  scroll: { padding: 16, gap: 12, paddingBottom: 32 },
   title: { fontSize: 30, fontWeight: '800', letterSpacing: -0.6 },
-  newBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: RADII.full,
-  },
-  newBtnText: { fontSize: 13, fontWeight: '700' },
-  quickCard: { gap: 10 },
-  sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8 },
-  primaryStartBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: RADII.input,
-  },
-  primaryStartText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  routinesHeader: { marginTop: 2 },
-  sectionTitle: { fontSize: 18, fontWeight: '700' },
-  list: { gap: 12 },
-  routineCard: { gap: 10 },
-  rtTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  rtTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  rtName: { fontSize: 17, fontWeight: '700' },
-  tagPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: RADII.full },
-  tagText: { fontSize: 11, fontWeight: '700' },
-  rtMeta: { fontSize: 12, marginTop: 3 },
-  moreBtn: { padding: 4 },
-  rtExercises: { fontSize: 13, lineHeight: 18 },
-  rtActions: { flexDirection: 'row', gap: 8, marginTop: 2 },
-  startRtBtn: {
+  sectionHeading: { fontSize: 18, fontWeight: '700', marginTop: 4 },
+  topActionRow: { flexDirection: 'row', gap: 10 },
+  topActionBtn: {
     flex: 1,
+    minHeight: 50,
+    borderRadius: RADII.input,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: RADII.input,
+    paddingHorizontal: 10,
   },
-  startRtText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', includeFontPadding: false },
-  editRtBtn: {
+  topActionText: { fontSize: 14, fontWeight: '600', includeFontPadding: false, flexShrink: 1 },
+  collapseRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: RADII.input,
+    gap: 6,
+    paddingVertical: 6,
+    marginTop: 4,
   },
-  editRtText: { fontSize: 14, fontWeight: '600', includeFontPadding: false },
+  collapseText: { fontSize: 15, fontWeight: '600' },
+  list: { gap: 12 },
+  routineCard: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 16,
+    gap: 14,
+  },
+  rtTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  rtInfoTap: { flex: 1, gap: 5 },
+  rtName: { fontSize: 18, fontWeight: '700' },
+  rtExercises: { fontSize: 14, lineHeight: 20 },
+  moreBtn: { padding: 4 },
+  startRtBtn: {
+    width: '100%',
+    height: 44,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  startRtText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', includeFontPadding: false },
 });

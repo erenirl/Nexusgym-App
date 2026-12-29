@@ -130,6 +130,7 @@ function normalizeItem(item: RawExerciseDbItem): ExerciseDefinition | null {
     exerciseDbId: item.exerciseId,
     name: toTitleCase(item.name),
     equipment,
+    trackingType: equipment === 'Bodyweight' ? 'bodyweight_reps' : 'weight_reps',
     primaryMuscles: primary.length > 0 ? primary : ['chest'],
     secondaryMuscles: secondary,
     gifUrl,

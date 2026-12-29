@@ -14,9 +14,10 @@ import {
 } from 'lucide-react-native';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/ThemeContext';
+import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
 import {
-  computeStreakDays,
+  computeWeeklyStreak,
   computeWeeklyBars,
   WeeklyBarMetric,
 } from '@/utils/calculations';
@@ -32,6 +33,7 @@ import { hapticSelection } from '@/utils/haptics';
 export default function ProfileScreen() {
   const router = useRouter();
   const { colors, isDark, toggleTheme } = useTheme();
+  const { t, language } = useTranslation();
   const user = useAppStore((s) => s.user);
   const completedWorkouts = useAppStore((s) => s.completedWorkouts);
   const checkIns = useAppStore((s) => s.checkIns);
@@ -41,12 +43,12 @@ export default function ProfileScreen() {
   const [barMetric, setBarMetric] = useState<WeeklyBarMetric>('duration');
 
   const bars = useMemo(
-    () => computeWeeklyBars(completedWorkouts, barMetric, unit, 12),
-    [completedWorkouts, barMetric, unit]
+    () => computeWeeklyBars(completedWorkouts, barMetric, unit, 12, language),
+    [completedWorkouts, barMetric, unit, language]
   );
 
   const streakWeeks = useMemo(
-    () => computeStreakDays(completedWorkouts),
+    () => computeWeeklyStreak(completedWorkouts),
     [completedWorkouts]
   );
 
@@ -61,22 +63,22 @@ export default function ProfileScreen() {
 
   const tiles = [
     {
-      label: 'Statistics',
+      label: t.profile.statistics,
       icon: <BarChart3 size={18} color={colors.accent} />,
       route: '/profile/statistics' as const,
     },
     {
-      label: 'Exercises',
+      label: t.profile.exercises,
       icon: <Dumbbell size={18} color={colors.accent} />,
       route: '/profile/exercises' as const,
     },
     {
-      label: 'Measures',
+      label: t.profile.measures,
       icon: <Ruler size={18} color={colors.accent} />,
       route: '/profile/measures' as const,
     },
     {
-      label: 'Calendar',
+      label: t.profile.calendar,
       icon: <Calendar size={18} color={colors.accent} />,
       route: '/profile/calendar' as const,
     },
@@ -94,7 +96,7 @@ export default function ProfileScreen() {
         {/* Top Bar (image6) */}
         <View style={styles.topBar}>
           <Pressable onPress={() => router.push('/profile/settings')}>
-            <Text style={[styles.editText, { color: colors.accent }]}>Edit Profile</Text>
+            <Text style={[styles.editText, { color: colors.accent }]}>{t.profile.editProfile}</Text>
           </Pressable>
           <Text style={[styles.handle, { color: colors.textPrimary }]}>@{user.username}</Text>
           <View style={styles.topIcons}>
@@ -124,24 +126,24 @@ export default function ProfileScreen() {
             <View style={styles.nameBadgeRow}>
               <Text style={[styles.name, { color: colors.textPrimary }]}>{user.name}</Text>
               <View style={[styles.memberPill, { backgroundColor: colors.accentSoft }]}>
-                <Text style={[styles.memberPillText, { color: colors.accent }]}>Member</Text>
+                <Text style={[styles.memberPillText, { color: colors.accent }]}>{t.profile.member}</Text>
               </View>
             </View>
             <View style={styles.statsRow}>
               <View style={styles.statItem}>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Workouts</Text>
+                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{t.profile.workouts}</Text>
                 <Text style={[styles.statVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
                   {completedWorkouts.length}
                 </Text>
               </View>
               <View style={styles.statItem}>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Streak</Text>
+                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{t.profile.streak}</Text>
                 <Text style={[styles.statVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
                   {streakWeeks}w
                 </Text>
               </View>
               <View style={styles.statItem}>
-                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Check-ins</Text>
+                <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{t.profile.checkIns}</Text>
                 <Text style={[styles.statVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
                   {checkIns.length}
                 </Text>
@@ -156,10 +158,10 @@ export default function ProfileScreen() {
             <Text style={[styles.chartSummary, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
               {thisWeek?.displayValue}{' '}
               <Text style={[styles.chartSummarySub, { color: colors.textSecondary }]}>
-                this week
+                {t.profile.thisWeek}
               </Text>
             </Text>
-            <Text style={[styles.last12, { color: colors.accent }]}>Last 12 weeks</Text>
+            <Text style={[styles.last12, { color: colors.accent }]}>{t.profile.last12}</Text>
           </View>
 
           <WeeklyBarChart
@@ -170,9 +172,9 @@ export default function ProfileScreen() {
 
           <View style={styles.metricPills}>
             {([
-              { id: 'duration', label: 'Duration' },
-              { id: 'volume', label: 'Volume' },
-              { id: 'reps', label: 'Reps' },
+              { id: 'duration', label: t.profile.duration },
+              { id: 'volume', label: t.profile.volume },
+              { id: 'reps', label: t.profile.reps },
             ] as const).map((m) => {
               const active = barMetric === m.id;
               return (
@@ -203,26 +205,37 @@ export default function ProfileScreen() {
           </View>
         </GlassCard>
 
-        {/* 2x2 Dashboard Tile Grid */}
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Dashboard</Text>
+        {/* 2x2 Dashboard Tile Grid (flex rows instead of fragile 48.4%) */}
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t.profile.dashboard}</Text>
         <View style={styles.tileGrid}>
-          {tiles.map((t) => (
-            <Pressable
-              key={t.label}
-              onPress={() => router.push(t.route)}
-              style={[
-                styles.tile,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              {t.icon}
-              <Text style={[styles.tileText, { color: colors.textPrimary }]}>{t.label}</Text>
-            </Pressable>
-          ))}
+          <View style={styles.tileRow}>
+            {tiles.slice(0, 2).map((item) => (
+              <Pressable
+                key={item.route}
+                onPress={() => router.push(item.route)}
+                style={[styles.tile, { backgroundColor: colors.card, borderColor: colors.border }]}
+              >
+                {item.icon}
+                <Text style={[styles.tileText, { color: colors.textPrimary }]}>{item.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.tileRow}>
+            {tiles.slice(2, 4).map((item) => (
+              <Pressable
+                key={item.route}
+                onPress={() => router.push(item.route)}
+                style={[styles.tile, { backgroundColor: colors.card, borderColor: colors.border }]}
+              >
+                {item.icon}
+                <Text style={[styles.tileText, { color: colors.textPrimary }]}>{item.label}</Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
 
         {/* Chronological Workout Feed */}
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Workouts</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t.profile.workouts}</Text>
         <View style={styles.feed}>
           {sortedWorkouts.slice(0, 8).map((w) => (
             <Pressable
@@ -243,7 +256,7 @@ export default function ProfileScreen() {
                       {user.username}
                     </Text>
                     <Text style={[styles.wkDate, { color: colors.textSecondary }]}>
-                      {formatRelativeDay(w.completedAt)}
+                      {formatRelativeDay(w.completedAt, language)}
                     </Text>
                   </View>
                   {w.newPRCount > 0 && (
@@ -265,19 +278,19 @@ export default function ProfileScreen() {
 
                 <View style={styles.wkStats}>
                   <View style={styles.wkStat}>
-                    <Text style={[styles.wkStatLbl, { color: colors.textTertiary }]}>Time</Text>
+                    <Text style={[styles.wkStatLbl, { color: colors.textTertiary }]}>{t.active.duration}</Text>
                     <Text style={[styles.wkStatVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
-                      {formatDuration(w.durationSeconds)}
+                      {formatDuration(w.durationSeconds, language)}
                     </Text>
                   </View>
                   <View style={styles.wkStat}>
-                    <Text style={[styles.wkStatLbl, { color: colors.textTertiary }]}>Volume</Text>
+                    <Text style={[styles.wkStatLbl, { color: colors.textTertiary }]}>{t.active.volume}</Text>
                     <Text style={[styles.wkStatVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
                       {formatVolume(w.totalVolumeKg, unit)}
                     </Text>
                   </View>
                   <View style={styles.wkStat}>
-                    <Text style={[styles.wkStatLbl, { color: colors.textTertiary }]}>Sets</Text>
+                    <Text style={[styles.wkStatLbl, { color: colors.textTertiary }]}>{t.active.sets}</Text>
                     <Text style={[styles.wkStatVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
                       {w.completedSetsCount}
                     </Text>
@@ -320,9 +333,10 @@ const styles = StyleSheet.create({
   metricPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: RADII.full },
   metricPillText: { fontSize: 13, fontWeight: '600' },
   sectionTitle: { fontSize: 17, fontWeight: '700', marginTop: 2 },
-  tileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tileGrid: { gap: 10 },
+  tileRow: { flexDirection: 'row', gap: 10 },
   tile: {
-    width: '48.4%',
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,

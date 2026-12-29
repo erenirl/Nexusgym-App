@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   runOnJS,
@@ -11,6 +11,7 @@ import { useTheme } from '@/theme/ThemeContext';
 import { RADII } from '@/theme/tokens';
 import { TIMING_FAST } from '@/theme/motion';
 import { AnimatedPressable } from './AnimatedPressable';
+import { OverlayHost } from './OverlayPortal';
 
 interface InfoDialogModalProps {
   visible: boolean;
@@ -73,46 +74,48 @@ export function InfoDialogModal({
     transform: [{ scale: 0.94 + progress.value * 0.06 }],
   }));
 
-  if (!mounted) return null;
+  const overlayContent = mounted ? (
+    <View style={styles.root}>
+      <Animated.View style={[styles.backdrop, backdropStyle]}>
+        <Pressable style={{ flex: 1 }} onPress={() => dismiss(true)} />
+      </Animated.View>
+
+      <Animated.View
+        style={[
+          styles.card,
+          {
+            backgroundColor: colors.card,
+            borderColor: isDark ? 'rgba(255,255,255,0.14)' : colors.border,
+          },
+          cardStyle,
+        ]}
+      >
+        {icon ? <View style={styles.iconWrap}>{icon}</View> : null}
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+        <Text style={[styles.message, { color: colors.textSecondary }]}>
+          {message}
+        </Text>
+        <AnimatedPressable
+          haptic="selection"
+          onPress={() => dismiss(true)}
+          style={[styles.btn, { backgroundColor: colors.accent }]}
+        >
+          <Text style={styles.btnText}>{buttonLabel}</Text>
+        </AnimatedPressable>
+      </Animated.View>
+    </View>
+  ) : null;
 
   return (
-    <Modal
-      visible={mounted}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={() => dismiss(true)}
+    <OverlayHost
+      active={mounted}
+      onBackPress={() => {
+        dismiss(true);
+        return true;
+      }}
     >
-      <View style={styles.root}>
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <Pressable style={{ flex: 1 }} onPress={() => dismiss(true)} />
-        </Animated.View>
-
-        <Animated.View
-          style={[
-            styles.card,
-            {
-              backgroundColor: colors.card,
-              borderColor: isDark ? 'rgba(255,255,255,0.14)' : colors.border,
-            },
-            cardStyle,
-          ]}
-        >
-          {icon ? <View style={styles.iconWrap}>{icon}</View> : null}
-          <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
-          <Text style={[styles.message, { color: colors.textSecondary }]}>
-            {message}
-          </Text>
-          <AnimatedPressable
-            haptic="selection"
-            onPress={() => dismiss(true)}
-            style={[styles.btn, { backgroundColor: colors.accent }]}
-          >
-            <Text style={styles.btnText}>{buttonLabel}</Text>
-          </AnimatedPressable>
-        </Animated.View>
-      </View>
-    </Modal>
+      {overlayContent}
+    </OverlayHost>
   );
 }
 
@@ -164,5 +167,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
+    includeFontPadding: false,
   },
 });
