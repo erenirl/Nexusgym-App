@@ -12,11 +12,9 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useTheme } from '@/theme/ThemeContext';
-import { SPRING_SHEET } from '@/theme/motion';
 import { OverlayHost } from './OverlayPortal';
 
 interface BottomSheetModalProps {
@@ -67,7 +65,7 @@ export function BottomSheetModal({
       setMounted(true);
       translateY.value = Math.max(480, screenHeight * 0.65);
       backdropOpacity.value = withTiming(1, { duration: 180 });
-      translateY.value = withSpring(0, SPRING_SHEET);
+      translateY.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
     } else if (mounted) {
       animateClose(false);
     }
@@ -96,7 +94,7 @@ export function BottomSheetModal({
           }
         );
       } else {
-        translateY.value = withSpring(0, SPRING_SHEET);
+        translateY.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
       }
     });
 

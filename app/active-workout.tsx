@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -18,10 +18,10 @@ import {
 } from '@/utils/calculations';
 import {
   displayWeightNum,
-  formatVolume,
   parseDurationInput,
   toKg,
 } from '@/utils/formatters';
+import { RollingNumber } from '@/components/ui/RollingNumber';
 import { MuscleBodyMap } from '@/components/body/MuscleBodyMap';
 import { ActiveCellRef, ExerciseSetCard } from '@/components/workout/ExerciseSetCard';
 import { WorkoutElapsedText } from '@/components/workout/WorkoutElapsedText';
@@ -63,6 +63,12 @@ export default function ActiveWorkoutScreen() {
   const [focusedCell, setFocusedCell] = useState<ActiveCellRef | null>(null);
   const [selectAllPending, setSelectAllPending] = useState(false);
   const [draftText, setDraftText] = useState('');
+  const [removingSet, setRemovingSet] = useState<{ weId: string; setId: string } | null>(null);
+  const lastWorkoutRef = useRef(activeWorkout);
+  if (activeWorkout) {
+    lastWorkoutRef.current = activeWorkout;
+  }
+  const displayWorkout = activeWorkout ?? lastWorkoutRef.current;
   const [setTypeSheet, setSetTypeSheet] = useState<{
     weId: string;
     setId: string;
@@ -124,10 +130,10 @@ export default function ActiveWorkoutScreen() {
 
   const trainedMuscles = useMemo(
     () =>
-      activeWorkout
-        ? getTrainedMusclesForExercises(activeWorkout.exercises, exerciseLookup, true)
+      displayWorkout
+        ? getTrainedMusclesForExercises(displayWorkout.exercises, exerciseLookup, true)
         : { primary: [], secondary: [] },
-    [activeWorkout, exerciseLookup]
+    [displayWorkout, exerciseLookup]
   );
 
   const handleFocusCell = useCallback(
@@ -202,7 +208,15 @@ export default function ActiveWorkoutScreen() {
     [activeWorkout, customExercises]
   );
 
-  if (!activeWorkout) {
+  const handleRemoveSetComplete = useCallback(
+    (weId: string, setId: string) => {
+      deleteSetFromActive(weId, setId);
+      setRemovingSet((cur) => (cur && cur.setId === setId ? null : cur));
+    },
+    [deleteSetFromActive]
+  );
+
+  if (!displayWorkout) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.canvas }]}>
         <View style={styles.emptyWrap}>
@@ -221,8 +235,8 @@ export default function ActiveWorkoutScreen() {
     );
   }
 
-  const volumeKg = calcWorkoutVolume(activeWorkout.exercises);
-  const setsDone = calcCompletedSetsCount(activeWorkout.exercises);
+  const volumeKg = calcWorkoutVolume(displayWorkout.exercises);
+  const setsDone = calcCompletedSetsCount(displayWorkout.exercises);
 
   const commitDraftValue = (ref: ActiveCellRef, raw: string) => {
     if (ref.field === 'duration') {
@@ -253,7 +267,7 @@ export default function ActiveWorkoutScreen() {
   };
 
   const handleDigit = (d: string) => {
-    if (!focusedCell) return;
+    if (!activeWorkout || !focusedCell) return;
     if (d === '.' && (draftText.includes('.') || focusedCell.field === 'duration')) return;
     if (selectAllPending) {
       const next = d === '.' ? '0.' : d;
@@ -269,7 +283,7 @@ export default function ActiveWorkoutScreen() {
   };
 
   const handleBackspace = () => {
-    if (!focusedCell) return;
+    if (!activeWorkout || !focusedCell) return;
     if (selectAllPending) {
       setSelectAllPending(false);
       setDraftText('');
@@ -282,7 +296,7 @@ export default function ActiveWorkoutScreen() {
   };
 
   const handleStep = (dir: 1 | -1) => {
-    if (!focusedCell) return;
+    if (!activeWorkout || !focusedCell) return;
     setSelectAllPending(false);
     if (focusedCell.field === 'duration') {
       const cur = parseDurationInput(draftText);
@@ -301,7 +315,7 @@ export default function ActiveWorkoutScreen() {
   };
 
   const handleNextCell = () => {
-    if (!focusedCell) return;
+    if (!activeWorkout || !focusedCell) return;
     const ex = activeWorkout.exercises.find((e) => e.id === focusedCell.workoutExerciseId);
     if (!ex) {
       setFocusedCell(null);
@@ -366,6 +380,7 @@ export default function ActiveWorkoutScreen() {
   };
 
   const completeAndNavigate = (opts?: { updateRoutine?: boolean; saveAsNewRoutine?: boolean }) => {
+    if (!activeWorkout) return;
     setFinishPrompt(null);
     const id = finishActiveWorkout(opts);
     if (id) {
@@ -375,6 +390,7 @@ export default function ActiveWorkoutScreen() {
   };
 
   const handleFinishPress = () => {
+    if (!activeWorkout) return;
     setFocusedCell(null);
     setSelectAllPending(false);
     if (setsDone === 0) {
@@ -406,7 +422,6 @@ export default function ActiveWorkoutScreen() {
       <View style={[styles.topBar, { borderBottomColor: colors.border }]}>
         <AnimatedPressable
           haptic="light"
-          pressScale={0.9}
           onPress={() => router.back()}
           style={styles.topLeftBtn}
           accessibilityLabel={t.common.back}
@@ -420,7 +435,6 @@ export default function ActiveWorkoutScreen() {
         <View style={styles.topRight}>
           <AnimatedPressable
             haptic="selection"
-            pressScale={0.9}
             onPress={() => router.push('/clock')}
             style={styles.clockBtn}
             accessibilityLabel={t.clock.title}
@@ -441,40 +455,43 @@ export default function ActiveWorkoutScreen() {
       <View style={[styles.statsBar, { borderBottomColor: colors.border }]}>
         <AnimatedPressable
           haptic="selection"
-          pressScale={0.94}
           onPress={() => setStatHelp('duration')}
           style={styles.statCol}
         >
           <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
             {t.active.duration}
           </Text>
-          <WorkoutElapsedText startedAt={activeWorkout.startedAt} style={styles.statVal} />
+          <WorkoutElapsedText startedAt={displayWorkout.startedAt} style={styles.statVal} />
         </AnimatedPressable>
         <AnimatedPressable
           haptic="selection"
-          pressScale={0.94}
           onPress={() => setStatHelp('volume')}
           style={styles.statCol}
         >
           <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
             {t.active.volume}
           </Text>
-          <Text style={[styles.statVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
-            {formatVolume(volumeKg, unit)}
-          </Text>
+          <RollingNumber
+            value={Math.round(displayWeightNum(volumeKg, unit))}
+            suffix={` ${unit}`}
+            formatSpaced
+            lineHeight={20}
+            style={[styles.statVal, { color: colors.textPrimary }]}
+          />
         </AnimatedPressable>
         <AnimatedPressable
           haptic="selection"
-          pressScale={0.94}
           onPress={() => setStatHelp('sets')}
           style={styles.statCol}
         >
           <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
             {t.active.sets}
           </Text>
-          <Text style={[styles.statVal, TYPOGRAPHY.tabularNums, { color: colors.textPrimary }]}>
-            {setsDone}
-          </Text>
+          <RollingNumber
+            value={setsDone}
+            lineHeight={20}
+            style={[styles.statVal, { color: colors.textPrimary }]}
+          />
         </AnimatedPressable>
         <MuscleBodyMap
           mode="target"
@@ -494,7 +511,7 @@ export default function ActiveWorkoutScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {activeWorkout.exercises.length === 0 ? (
+        {displayWorkout.exercises.length === 0 ? (
           <View style={styles.emptyExWrap}>
             <Text style={[styles.emptyExTitle, { color: colors.textPrimary }]}>
               {t.active.getStarted}
@@ -504,7 +521,7 @@ export default function ActiveWorkoutScreen() {
             </Text>
           </View>
         ) : (
-          activeWorkout.exercises.map((item) => (
+          displayWorkout.exercises.map((item) => (
             <ExerciseSetCard
               key={item.id}
               item={item}
@@ -530,6 +547,8 @@ export default function ActiveWorkoutScreen() {
               }
               onAddSet={addSetToActive}
               onChangeNote={setExerciseNoteInActive}
+              removingSetId={removingSet?.weId === item.id ? removingSet.setId : null}
+              onRemoveSetComplete={handleRemoveSetComplete}
             />
           ))
         )}
@@ -599,7 +618,11 @@ export default function ActiveWorkoutScreen() {
         }}
         onRemoveSet={() => {
           if (setTypeSheet) {
-            deleteSetFromActive(setTypeSheet.weId, setTypeSheet.setId);
+            if (focusedCell?.setId === setTypeSheet.setId) {
+              setFocusedCell(null);
+              setSelectAllPending(false);
+            }
+            setRemovingSet({ weId: setTypeSheet.weId, setId: setTypeSheet.setId });
           }
         }}
         onClose={() => setSetTypeSheet(null)}

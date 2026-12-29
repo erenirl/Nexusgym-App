@@ -64,7 +64,6 @@ export function CustomNumericKeypad({
     <AnimatedPressable
       key={label}
       haptic="selection"
-      pressScale={0.94}
       onPress={() => onDigit(label)}
       style={[styles.keyWrap, { backgroundColor: colors.keypadKey }]}
     >
@@ -92,7 +91,6 @@ export function CustomNumericKeypad({
             {renderDigit('0')}
             <AnimatedPressable
               haptic="selection"
-              pressScale={0.94}
               onPress={onBackspace}
               style={[styles.keyWrap, { backgroundColor: colors.keypadKey }]}
             >
@@ -104,7 +102,6 @@ export function CustomNumericKeypad({
         <View style={styles.sideCol}>
           <AnimatedPressable
             haptic="selection"
-            pressScale={0.94}
             onPress={onDismiss}
             style={[styles.sideKey, { backgroundColor: colors.secondarySurface }]}
           >
@@ -112,7 +109,6 @@ export function CustomNumericKeypad({
           </AnimatedPressable>
           <AnimatedPressable
             haptic="selection"
-            pressScale={0.94}
             onPress={onIncrement}
             style={[styles.sideKey, { backgroundColor: colors.secondarySurface }]}
           >
@@ -120,7 +116,6 @@ export function CustomNumericKeypad({
           </AnimatedPressable>
           <AnimatedPressable
             haptic="selection"
-            pressScale={0.94}
             onPress={onDecrement}
             style={[styles.sideKey, { backgroundColor: colors.secondarySurface }]}
           >
@@ -128,7 +123,6 @@ export function CustomNumericKeypad({
           </AnimatedPressable>
           <AnimatedPressable
             haptic="selection"
-            pressScale={0.94}
             onPress={onNext}
             style={[styles.sideKey, { backgroundColor: colors.accent }]}
           >

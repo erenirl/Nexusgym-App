@@ -142,7 +142,6 @@ export default function WorkoutTabScreen() {
                     </Pressable>
                     <AnimatedPressable
                       haptic="selection"
-                      pressScale={0.9}
                       onPress={() => setMenuRoutineId(rt.id)}
                       style={styles.moreBtn}
                       accessibilityLabel={t.workout.routineOptions}

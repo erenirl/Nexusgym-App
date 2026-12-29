@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Dumbbell, FilePlus2, MoreVertical, Plus, Timer } from 'lucide-react-native';
 import { CompletedWorkout, SetType, WeightUnit, WorkoutExercise } from '@/types';
@@ -39,6 +39,8 @@ interface ExerciseSetCardProps {
   onOpenExerciseDetail: (exerciseId: string) => void;
   onAddSet: (workoutExerciseId: string) => void;
   onChangeNote: (workoutExerciseId: string, text: string) => void;
+  removingSetId: string | null;
+  onRemoveSetComplete: (workoutExerciseId: string, setId: string) => void;
 }
 
 export const ExerciseSetCard = React.memo(function ExerciseSetCard({
@@ -61,11 +63,20 @@ export const ExerciseSetCard = React.memo(function ExerciseSetCard({
   onOpenExerciseDetail,
   onAddSet,
   onChangeNote,
+  removingSetId,
+  onRemoveSetComplete,
 }: ExerciseSetCardProps) {
   const { colors } = useTheme();
   const { t, language } = useTranslation();
   const customExercises = useAppStore((s) => s.customExercises);
   const [noteOpen, setNoteOpen] = useState(item.notes.trim().length > 0);
+  const seenSetIdsRef = useRef<Set<string>>(new Set(item.sets.map((s) => s.id)));
+
+  useEffect(() => {
+    for (const st of item.sets) {
+      seenSetIdsRef.current.add(st.id);
+    }
+  }, [item.sets]);
 
   const def = getExerciseById(item.exerciseId, customExercises);
 
@@ -120,7 +131,6 @@ export const ExerciseSetCard = React.memo(function ExerciseSetCard({
         </Pressable>
         <AnimatedPressable
           haptic="selection"
-          pressScale={0.9}
           onPress={() => onOpenExerciseMenu(item.id)}
           style={styles.moreBtn}
           accessibilityLabel={t.active.exerciseOptions}
@@ -133,7 +143,6 @@ export const ExerciseSetCard = React.memo(function ExerciseSetCard({
       <View style={styles.pillsRow}>
         <AnimatedPressable
           haptic="selection"
-          pressScale={0.95}
           onPress={() => onOpenRestMenu(item.id, item.restSeconds)}
           style={[
             styles.actionPill,
@@ -154,7 +163,6 @@ export const ExerciseSetCard = React.memo(function ExerciseSetCard({
 
         <AnimatedPressable
           haptic="selection"
-          pressScale={0.95}
           onPress={() => setNoteOpen((v) => !v)}
           style={[
             styles.actionPill,
@@ -227,6 +235,7 @@ export const ExerciseSetCard = React.memo(function ExerciseSetCard({
       <View style={styles.rowsWrap}>
         {item.sets.map((st, idx) => {
           const badge = getSetBadgeColors(st.setType);
+          const animateEnter = !seenSetIdsRef.current.has(st.id);
           return (
             <AnimatedSetRow
               key={st.id}
@@ -263,6 +272,9 @@ export const ExerciseSetCard = React.memo(function ExerciseSetCard({
               }
               selectAllPending={selectAllPending}
               draftText={draftText}
+              animateEnter={animateEnter}
+              isRemoving={removingSetId === st.id}
+              onRemoveComplete={() => onRemoveSetComplete(item.id, st.id)}
               onFocusField={(field, currentText) =>
                 onFocusCell({ workoutExerciseId: item.id, setId: st.id, field }, currentText)
               }
@@ -278,7 +290,6 @@ export const ExerciseSetCard = React.memo(function ExerciseSetCard({
       <View style={styles.addSetWrap}>
         <AnimatedPressable
           haptic="light"
-          pressScale={0.98}
           onPress={() => onAddSet(item.id)}
           style={[styles.addSetBtn, { backgroundColor: colors.card }]}
         >
@@ -366,9 +377,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
   },
-  rowsWrap: {
-    gap: 2,
-  },
+  rowsWrap: {},
   colSet: { width: 32, alignItems: 'center' },
   colPrev: { flex: 1.25, alignItems: 'center' },
   colVal: { flex: 0.95 },

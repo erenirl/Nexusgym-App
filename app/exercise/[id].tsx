@@ -12,9 +12,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -31,7 +32,6 @@ import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/ThemeContext';
 import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
-import { SPRING_SNAPPY } from '@/theme/motion';
 import {
   ChartTimeframe,
   computeExercisePRs,
@@ -93,7 +93,10 @@ export default function ExerciseDetailScreen() {
   const tabWidth = pageWidth / TABS.length;
 
   useEffect(() => {
-    indicatorX.value = withSpring(activeTabIdx * tabWidth, SPRING_SNAPPY);
+    indicatorX.value = withTiming(activeTabIdx * tabWidth, {
+      duration: 180,
+      easing: Easing.out(Easing.cubic),
+    });
   }, [activeTabIdx, tabWidth, indicatorX]);
 
   useEffect(() => {
@@ -301,7 +304,6 @@ export default function ExerciseDetailScreen() {
 
           <AnimatedPressable
             haptic="selection"
-            pressScale={0.985}
             onPress={() => setEquipHelpOpen(true)}
             style={[
               styles.infoRow,
@@ -355,7 +357,6 @@ export default function ExerciseDetailScreen() {
                   <AnimatedPressable
                     key={m.id}
                     haptic="selection"
-                    pressScale={0.95}
                     onPress={() => setMetric(m.id)}
                     style={[
                       styles.metricPill,

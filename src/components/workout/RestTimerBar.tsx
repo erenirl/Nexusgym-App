@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
+  Easing,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { Timer } from 'lucide-react-native';
@@ -12,7 +12,6 @@ import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/ThemeContext';
 import { useTranslation } from '@/i18n';
 import { RADII, TYPOGRAPHY } from '@/theme/tokens';
-import { SPRING_SHEET } from '@/theme/motion';
 import { formatTimerClock } from '@/utils/formatters';
 import { hapticSuccess } from '@/utils/haptics';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
@@ -32,7 +31,7 @@ export function RestTimerBar() {
   useEffect(() => {
     if (restTimer.active) {
       setMounted(true);
-      translateY.value = withSpring(0, SPRING_SHEET);
+      translateY.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
       opacity.value = withTiming(1, { duration: 180 });
     } else if (mounted) {
       opacity.value = withTiming(0, { duration: 160 });
@@ -106,7 +105,6 @@ export function RestTimerBar() {
         <View style={styles.btns}>
           <AnimatedPressable
             haptic="selection"
-            pressScale={0.94}
             onPress={() => adjustRestTimer(-15)}
             style={[styles.pill, { backgroundColor: colors.tertiarySurface }]}
           >
@@ -116,7 +114,6 @@ export function RestTimerBar() {
           </AnimatedPressable>
           <AnimatedPressable
             haptic="selection"
-            pressScale={0.94}
             onPress={() => adjustRestTimer(15)}
             style={[styles.pill, { backgroundColor: colors.tertiarySurface }]}
           >
@@ -126,7 +123,6 @@ export function RestTimerBar() {
           </AnimatedPressable>
           <AnimatedPressable
             haptic="selection"
-            pressScale={0.94}
             onPress={stopRestTimer}
             style={[styles.pill, { backgroundColor: colors.accent }]}
           >

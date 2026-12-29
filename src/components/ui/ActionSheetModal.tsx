@@ -39,7 +39,6 @@ export function ActionSheetModal({
           <AnimatedPressable
             key={action.label + i}
             haptic="selection"
-            pressScale={0.985}
             onPress={() => {
               onClose();
               action.onPress();

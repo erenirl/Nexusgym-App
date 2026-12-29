@@ -76,7 +76,6 @@ export function ActiveWorkoutBar() {
       >
         <AnimatedPressable
           haptic="light"
-          pressScale={0.92}
           onPress={() => router.push('/active-workout')}
           accessibilityLabel="Expand active workout"
           style={[styles.circleBtn, { backgroundColor: colors.tertiarySurface }]}
@@ -103,7 +102,6 @@ export function ActiveWorkoutBar() {
 
         <AnimatedPressable
           haptic="selection"
-          pressScale={0.92}
           onPress={() => setDiscardOpen(true)}
           accessibilityLabel="Discard active workout"
           style={[styles.circleBtn, { backgroundColor: colors.dangerSoft }]}

@@ -1,13 +1,23 @@
 import 'react-native-gesture-handler';
 import React, { useEffect } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import { useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import JsStack, {
+  StackCardInterpolationProps,
+  TransitionPresets,
+} from 'expo-router/js-stack';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 import { useAppStore } from '@/store/useAppStore';
 import { OverlayPortalProvider } from '@/components/ui/OverlayPortal';
+
+const fadeCardStyleInterpolator = ({ current }: StackCardInterpolationProps) => ({
+  cardStyle: {
+    opacity: current.progress,
+  },
+});
 
 function RootNavigator() {
   const { colors, isDark } = useTheme();
@@ -38,34 +48,50 @@ function RootNavigator() {
   ) : (
     <OverlayPortalProvider>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack
+      <JsStack
+        detachInactiveScreens={false}
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: colors.canvas },
-          presentation: 'card',
-          animation: 'slide_from_right',
+          cardStyle: { backgroundColor: colors.canvas },
+          gestureEnabled: true,
+          ...TransitionPresets.SlideFromRightIOS,
         }}
       >
-        <Stack.Screen name="auth" options={{ animation: 'fade' }} />
-        <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
-        <Stack.Screen name="active-workout" />
-        <Stack.Screen name="exercise-picker" />
-        <Stack.Screen name="clock" />
-        <Stack.Screen name="workout-settings" />
-        <Stack.Screen
-          name="workout-complete"
-          options={{ presentation: 'card', animation: 'fade' }}
+        <JsStack.Screen
+          name="auth"
+          options={{
+            cardStyleInterpolator: fadeCardStyleInterpolator,
+            gestureEnabled: false,
+          }}
         />
-        <Stack.Screen name="routine-editor" />
-        <Stack.Screen name="routine/[id]" />
-        <Stack.Screen name="exercise/[id]" />
-        <Stack.Screen name="workout-detail/[id]" />
-        <Stack.Screen name="profile/statistics" />
-        <Stack.Screen name="profile/exercises" />
-        <Stack.Screen name="profile/measures" />
-        <Stack.Screen name="profile/calendar" />
-        <Stack.Screen name="profile/settings" />
-      </Stack>
+        <JsStack.Screen
+          name="(tabs)"
+          options={{
+            cardStyleInterpolator: fadeCardStyleInterpolator,
+            gestureEnabled: false,
+          }}
+        />
+        <JsStack.Screen name="active-workout" />
+        <JsStack.Screen name="exercise-picker" />
+        <JsStack.Screen name="clock" />
+        <JsStack.Screen name="workout-settings" />
+        <JsStack.Screen
+          name="workout-complete"
+          options={{
+            cardStyleInterpolator: fadeCardStyleInterpolator,
+            gestureEnabled: false,
+          }}
+        />
+        <JsStack.Screen name="routine-editor" />
+        <JsStack.Screen name="routine/[id]" />
+        <JsStack.Screen name="exercise/[id]" />
+        <JsStack.Screen name="workout-detail/[id]" />
+        <JsStack.Screen name="profile/statistics" />
+        <JsStack.Screen name="profile/exercises" />
+        <JsStack.Screen name="profile/measures" />
+        <JsStack.Screen name="profile/calendar" />
+        <JsStack.Screen name="profile/settings" />
+      </JsStack>
     </OverlayPortalProvider>
   );
 

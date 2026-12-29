@@ -114,7 +114,6 @@ export default function ClockScreen() {
             <AnimatedPressable
               key={key}
               haptic="selection"
-              pressScale={0.97}
               onPress={() => setTab(key)}
               style={[
                 styles.segBtn,
@@ -193,7 +192,6 @@ export default function ClockScreen() {
                 <AnimatedPressable
                   key={p}
                   haptic="selection"
-                  pressScale={0.94}
                   onPress={() => {
                     if (restTimer.active) stopRestTimer();
                     setSelectedPreset(p);

@@ -143,7 +143,6 @@ export default function RoutineDetailScreen() {
                 <AnimatedPressable
                   key={m.id}
                   haptic="selection"
-                  pressScale={0.95}
                   onPress={() => setMetric(m.id)}
                   style={[
                     styles.metricPill,

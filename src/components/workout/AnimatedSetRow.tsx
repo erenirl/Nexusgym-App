@@ -1,22 +1,22 @@
 import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  FadeInDown,
+  Easing,
   interpolateColor,
-  LinearTransition,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { Check, Gauge, Pause, Play, Trophy } from 'lucide-react-native';
 import { SetType, TrackingType, WeightUnit, WorkoutSet } from '@/types';
 import { useTheme } from '@/theme/ThemeContext';
 import { TYPOGRAPHY } from '@/theme/tokens';
-import { SPRING_CHECK, TIMING_FAST } from '@/theme/motion';
 import { displayWeightNum, formatDurationInput } from '@/utils/formatters';
 import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+
+const ROW_HEIGHT = 50;
 
 interface AnimatedSetRowProps {
   setItem: WorkoutSet;
@@ -36,6 +36,9 @@ interface AnimatedSetRowProps {
   isDurFocused: boolean;
   selectAllPending: boolean;
   draftText: string;
+  animateEnter?: boolean;
+  isRemoving?: boolean;
+  onRemoveComplete?: () => void;
   onFocusField: (field: 'weight' | 'reps' | 'rpe' | 'duration', currentText: string) => void;
   onToggleInlineTimer: () => void;
   onOpenSetType: (type: SetType) => void;
@@ -60,6 +63,9 @@ export const AnimatedSetRow = React.memo(function AnimatedSetRow({
   isDurFocused,
   selectAllPending,
   draftText,
+  animateEnter = false,
+  isRemoving = false,
+  onRemoveComplete,
   onFocusField,
   onToggleInlineTimer,
   onOpenSetType,
@@ -68,47 +74,64 @@ export const AnimatedSetRow = React.memo(function AnimatedSetRow({
   const { colors } = useTheme();
   const isFirstMount = useRef(true);
   const prevCompleted = useRef(st.completed);
-  const prevType = useRef(st.setType);
+  const removeTriggered = useRef(false);
 
+  const expandProgress = useSharedValue(animateEnter ? 0 : 1);
   const completeProgress = useSharedValue(st.completed ? 1 : 0);
   const rowScale = useSharedValue(1);
-  const checkScale = useSharedValue(1);
-  const badgeScale = useSharedValue(1);
+
+  useEffect(() => {
+    if (animateEnter) {
+      expandProgress.value = withTiming(1, {
+        duration: 190,
+        easing: Easing.out(Easing.cubic),
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (isRemoving && !removeTriggered.current) {
+      removeTriggered.current = true;
+      expandProgress.value = withTiming(
+        0,
+        { duration: 160, easing: Easing.in(Easing.cubic) },
+        (finished) => {
+          if (finished && onRemoveComplete) {
+            runOnJS(onRemoveComplete)();
+          }
+        }
+      );
+    }
+  }, [isRemoving, expandProgress, onRemoveComplete]);
 
   useEffect(() => {
     if (isFirstMount.current) {
       isFirstMount.current = false;
       prevCompleted.current = st.completed;
-      prevType.current = st.setType;
       return;
     }
 
     if (st.completed !== prevCompleted.current) {
-      completeProgress.value = withTiming(st.completed ? 1 : 0, TIMING_FAST);
+      completeProgress.value = withTiming(st.completed ? 1 : 0, {
+        duration: 140,
+        easing: Easing.out(Easing.cubic),
+      });
       if (st.completed) {
         rowScale.value = withSequence(
-          withTiming(1.028, { duration: 85 }),
-          withSpring(1, { damping: 14, stiffness: 320 })
-        );
-        checkScale.value = withSequence(
-          withTiming(0.78, { duration: 60 }),
-          withSpring(1.1, SPRING_CHECK),
-          withSpring(1, SPRING_CHECK)
+          withTiming(1.018, { duration: 65, easing: Easing.out(Easing.quad) }),
+          withTiming(1, { duration: 110, easing: Easing.out(Easing.cubic) })
         );
       }
       prevCompleted.current = st.completed;
     }
-  }, [st.completed, st.setType, completeProgress, rowScale, checkScale]);
+  }, [st.completed, completeProgress, rowScale]);
 
-  useEffect(() => {
-    if (prevType.current !== st.setType) {
-      badgeScale.value = withSequence(
-        withTiming(0.84, { duration: 55 }),
-        withSpring(1, SPRING_CHECK)
-      );
-      prevType.current = st.setType;
-    }
-  }, [st.setType, badgeScale]);
+  const collapseStyle = useAnimatedStyle(() => ({
+    height: expandProgress.value * ROW_HEIGHT,
+    opacity: expandProgress.value,
+    transform: [{ translateY: (1 - expandProgress.value) * -6 }],
+  }));
 
   const rowStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(
@@ -117,14 +140,6 @@ export const AnimatedSetRow = React.memo(function AnimatedSetRow({
       ['rgba(0,0,0,0)', colors.rowCompleteTint]
     ),
     transform: [{ scale: rowScale.value }],
-  }));
-
-  const checkAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: checkScale.value }],
-  }));
-
-  const badgeAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: badgeScale.value }],
   }));
 
   const showWeightCol = trackingType === 'weight_reps' || trackingType === 'weighted_bodyweight';
@@ -167,25 +182,19 @@ export const AnimatedSetRow = React.memo(function AnimatedSetRow({
   const textColor = (muted: boolean) => (muted ? colors.placeholderText : colors.textPrimary);
 
   return (
-    <Animated.View
-      entering={FadeInDown.duration(160)}
-      layout={LinearTransition.springify().damping(24).stiffness(280)}
-      style={[styles.setRow, rowStyle]}
-    >
+    <Animated.View style={[styles.collapseWrap, collapseStyle]}>
+      <Animated.View style={[styles.setRow, rowStyle]}>
       {/* SET Badge */}
       <View style={styles.colSet}>
-        <Animated.View style={badgeAnimStyle}>
-          <AnimatedPressable
-            pressScale={0.9}
-            haptic="selection"
-            onPress={() => onOpenSetType(st.setType)}
-            style={[styles.setBadge, { backgroundColor: badgeBg }]}
-          >
-            <Text style={[styles.setBadgeText, TYPOGRAPHY.tabularNums, { color: badgeColor }]}>
-              {badgeLabel}
-            </Text>
-          </AnimatedPressable>
-        </Animated.View>
+        <AnimatedPressable
+          haptic="selection"
+          onPress={() => onOpenSetType(st.setType)}
+          style={[styles.setBadge, { backgroundColor: badgeBg }]}
+        >
+          <Text style={[styles.setBadgeText, TYPOGRAPHY.tabularNums, { color: badgeColor }]}>
+            {badgeLabel}
+          </Text>
+        </AnimatedPressable>
       </View>
 
       {/* PREVIOUS */}
@@ -208,7 +217,6 @@ export const AnimatedSetRow = React.memo(function AnimatedSetRow({
           {showInlineTimer && (
             <AnimatedPressable
               haptic="selection"
-              pressScale={0.88}
               onPress={onToggleInlineTimer}
               style={[
                 styles.playCircle,
@@ -348,42 +356,45 @@ export const AnimatedSetRow = React.memo(function AnimatedSetRow({
 
       {/* Checkmark */}
       <View style={styles.colCheck}>
-        <Animated.View style={checkAnimStyle}>
-          <AnimatedPressable
-            pressScale={0.88}
-            onPress={onToggleComplete}
-            style={[
-              styles.checkBox,
-              {
-                backgroundColor: st.completed ? colors.success : colors.tertiarySurface,
-              },
-            ]}
-          >
-            <Check
-              size={15}
-              color={st.completed ? '#FFFFFF' : colors.textTertiary}
-              strokeWidth={3}
-            />
-          </AnimatedPressable>
-        </Animated.View>
+        <AnimatedPressable
+          onPress={onToggleComplete}
+          style={[
+            styles.checkBox,
+            {
+              backgroundColor: st.completed ? colors.success : colors.tertiarySurface,
+            },
+          ]}
+        >
+          <Check
+            size={15}
+            color={st.completed ? '#FFFFFF' : colors.textTertiary}
+            strokeWidth={3}
+          />
+        </AnimatedPressable>
         {st.isPR && st.completed && (
           <View style={[styles.prDot, { backgroundColor: colors.gold }]}>
             <Trophy size={8} color="#FFFFFF" />
           </View>
         )}
       </View>
+      </Animated.View>
     </Animated.View>
   );
 });
 
 const styles = StyleSheet.create({
+  collapseWrap: {
+    overflow: 'hidden',
+  },
   setRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 6,
     paddingHorizontal: 14,
     gap: 8,
-    minHeight: 46,
+    height: 48,
+    minHeight: 48,
+    marginBottom: 2,
   },
   colSet: { width: 32, alignItems: 'center' },
   colPrev: { flex: 1.25, alignItems: 'center' },

@@ -88,7 +88,6 @@ export function SetTypeSheet({
               >
                 <AnimatedPressable
                   haptic="light"
-                  pressScale={0.985}
                   onPress={() => {
                     onSelectType(r.type);
                     onClose();
@@ -109,7 +108,6 @@ export function SetTypeSheet({
                 </AnimatedPressable>
                 <AnimatedPressable
                   haptic="selection"
-                  pressScale={0.9}
                   onPress={() => setHelpType(r.type)}
                   style={styles.helpBtn}
                   accessibilityLabel={`About ${r.label}`}
@@ -122,7 +120,6 @@ export function SetTypeSheet({
 
           <AnimatedPressable
             haptic="light"
-            pressScale={0.985}
             onPress={() => {
               onRemoveSet();
               onClose();

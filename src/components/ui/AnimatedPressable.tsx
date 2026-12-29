@@ -7,12 +7,11 @@ import {
   ViewStyle,
 } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { SPRING_SNAPPY, TIMING_MICRO } from '@/theme/motion';
 import { hapticLight, hapticSelection } from '@/utils/haptics';
 
 const ReanimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -28,8 +27,8 @@ interface AnimatedPressableProps extends Omit<PressableProps, 'style'> {
 export function AnimatedPressable({
   children,
   style,
-  pressScale = 0.97,
-  pressOpacity = 0.86,
+  pressScale = 1,
+  pressOpacity = 0.65,
   haptic,
   disabled,
   onPressIn,
@@ -40,20 +39,25 @@ export function AnimatedPressable({
   const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-    opacity: opacity.value,
-  }));
+  const animatedStyle = useAnimatedStyle(() =>
+    pressScale === 1
+      ? { opacity: opacity.value }
+      : { opacity: opacity.value, transform: [{ scale: scale.value }] }
+  );
 
   const handlePressIn = (e: GestureResponderEvent) => {
-    scale.value = withTiming(pressScale, TIMING_MICRO);
-    opacity.value = withTiming(pressOpacity, TIMING_MICRO);
+    opacity.value = withTiming(pressOpacity, { duration: 50, easing: Easing.out(Easing.quad) });
+    if (pressScale !== 1) {
+      scale.value = withTiming(pressScale, { duration: 50, easing: Easing.out(Easing.quad) });
+    }
     onPressIn?.(e);
   };
 
   const handlePressOut = (e: GestureResponderEvent) => {
-    scale.value = withSpring(1, SPRING_SNAPPY);
-    opacity.value = withSpring(1, SPRING_SNAPPY);
+    opacity.value = withTiming(1, { duration: 120, easing: Easing.out(Easing.cubic) });
+    if (pressScale !== 1) {
+      scale.value = withTiming(1, { duration: 120, easing: Easing.out(Easing.cubic) });
+    }
     onPressOut?.(e);
   };
 
