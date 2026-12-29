@@ -1,0 +1,217 @@
+{
+  "bench_press": {
+    "exerciseDbId": "EIeI8Vf",
+    "gifUrl": "https://static.exercisedb.dev/media/EIeI8Vf.gif",
+    "matchedName": "barbell bench press"
+  },
+  "chin_up": {
+    "exerciseDbId": "T2mxWqc",
+    "gifUrl": "https://static.exercisedb.dev/media/T2mxWqc.gif",
+    "matchedName": "chin-up"
+  },
+  "pull_up": {
+    "exerciseDbId": "lBDjFxJ",
+    "gifUrl": "https://static.exercisedb.dev/media/lBDjFxJ.gif",
+    "matchedName": "pull-up"
+  },
+  "lat_pulldown": {
+    "exerciseDbId": "LEprlgG",
+    "gifUrl": "https://static.exercisedb.dev/media/LEprlgG.gif",
+    "matchedName": "cable lat pulldown full range of motion"
+  },
+  "seated_cable_row": {
+    "exerciseDbId": "fUBheHs",
+    "gifUrl": "https://static.exercisedb.dev/media/fUBheHs.gif",
+    "matchedName": "cable seated row"
+  },
+  "straight_arm_pulldown": {
+    "exerciseDbId": "x69MAlq",
+    "gifUrl": "https://static.exercisedb.dev/media/x69MAlq.gif",
+    "matchedName": "cable straight arm pulldown"
+  },
+  "barbell_row": {
+    "exerciseDbId": "eZyBC3j",
+    "gifUrl": "https://static.exercisedb.dev/media/eZyBC3j.gif",
+    "matchedName": "barbell bent over row"
+  },
+  "overhead_press": {
+    "exerciseDbId": "kTbSH9h",
+    "gifUrl": "https://static.exercisedb.dev/media/kTbSH9h.gif",
+    "matchedName": "barbell seated overhead press"
+  },
+  "lateral_raise": {
+    "exerciseDbId": "DsgkuIt",
+    "gifUrl": "https://static.exercisedb.dev/media/DsgkuIt.gif",
+    "matchedName": "dumbbell lateral raise"
+  },
+  "seated_db_press": {
+    "exerciseDbId": "znQUdHY",
+    "gifUrl": "https://static.exercisedb.dev/media/znQUdHY.gif",
+    "matchedName": "dumbbell seated shoulder press"
+  },
+  "rear_delt_fly": {
+    "exerciseDbId": "mu5Guxt",
+    "gifUrl": "https://static.exercisedb.dev/media/mu5Guxt.gif",
+    "matchedName": "dumbbell rear delt raise"
+  },
+  "cable_lateral_raise": {
+    "exerciseDbId": "goJ6ezq",
+    "gifUrl": "https://static.exercisedb.dev/media/goJ6ezq.gif",
+    "matchedName": "cable lateral raise"
+  },
+  "barbell_curl": {
+    "exerciseDbId": "25GPyDY",
+    "gifUrl": "https://static.exercisedb.dev/media/25GPyDY.gif",
+    "matchedName": "barbell curl"
+  },
+  "preacher_curl": {
+    "exerciseDbId": "jivWf8n",
+    "gifUrl": "https://static.exercisedb.dev/media/jivWf8n.gif",
+    "matchedName": "dumbbell preacher curl"
+  },
+  "tricep_pushdown": {
+    "exerciseDbId": "3ZflifB",
+    "gifUrl": "https://static.exercisedb.dev/media/3ZflifB.gif",
+    "matchedName": "cable pushdown"
+  },
+  "walking_lunges": {
+    "exerciseDbId": "RRWFUcw",
+    "gifUrl": "https://static.exercisedb.dev/media/RRWFUcw.gif",
+    "matchedName": "dumbbell lunge"
+  },
+  "standing_calf_raise": {
+    "exerciseDbId": "bJYHBIN",
+    "gifUrl": "https://static.exercisedb.dev/media/bJYHBIN.gif",
+    "matchedName": "bodyweight standing calf raise"
+  },
+  "seated_calf_raise": {
+    "exerciseDbId": "ipvgBnC",
+    "gifUrl": "https://static.exercisedb.dev/media/ipvgBnC.gif",
+    "matchedName": "barbell seated calf raise"
+  },
+  "incline_db_press": {
+    "exerciseDbId": "B3Rxp6L",
+    "gifUrl": "https://static.exercisedb.dev/media/B3Rxp6L.gif",
+    "matchedName": "Dumbbell Incline Bench Press"
+  },
+  "db_bench_press": {
+    "exerciseDbId": "SpYC0Kp",
+    "gifUrl": "https://static.exercisedb.dev/media/SpYC0Kp.gif",
+    "matchedName": "dumbbell bench press"
+  },
+  "cable_chest_fly": {
+    "exerciseDbId": "xLYSdtg",
+    "gifUrl": "https://static.exercisedb.dev/media/xLYSdtg.gif",
+    "matchedName": "cable middle fly"
+  },
+  "dips": {
+    "exerciseDbId": "9WTm7dq",
+    "gifUrl": "https://static.exercisedb.dev/media/9WTm7dq.gif",
+    "matchedName": "chest dip"
+  },
+  "push_up": {
+    "exerciseDbId": "I4hDWkc",
+    "gifUrl": "https://static.exercisedb.dev/media/I4hDWkc.gif",
+    "matchedName": "push-up"
+  },
+  "dumbbell_row": {
+    "exerciseDbId": "BJ0Hz5L",
+    "gifUrl": "https://static.exercisedb.dev/media/BJ0Hz5L.gif",
+    "matchedName": "dumbbell bent over row"
+  },
+  "face_pull": {
+    "exerciseDbId": "RVwzP10",
+    "gifUrl": "https://static.exercisedb.dev/media/RVwzP10.gif",
+    "matchedName": "cable pulldown"
+  },
+  "incline_db_curl": {
+    "exerciseDbId": "RaflbWD",
+    "gifUrl": "https://static.exercisedb.dev/media/RaflbWD.gif",
+    "matchedName": "dumbbell incline curl"
+  },
+  "hammer_curl": {
+    "exerciseDbId": "2NpxjC1",
+    "gifUrl": "https://static.exercisedb.dev/media/2NpxjC1.gif",
+    "matchedName": "dumbbell hammer curl"
+  },
+  "cable_bicep_curl": {
+    "exerciseDbId": "G08RZcQ",
+    "gifUrl": "https://static.exercisedb.dev/media/G08RZcQ.gif",
+    "matchedName": "cable curl"
+  },
+  "overhead_tricep_ext": {
+    "exerciseDbId": "2IxROQ1",
+    "gifUrl": "https://static.exercisedb.dev/media/2IxROQ1.gif",
+    "matchedName": "cable overhead triceps extension (rope attachment)"
+  },
+  "skull_crushers": {
+    "exerciseDbId": "iZop9xO",
+    "gifUrl": "https://static.exercisedb.dev/media/iZop9xO.gif",
+    "matchedName": "barbell lying triceps extension"
+  },
+  "close_grip_bench": {
+    "exerciseDbId": "J6Dx1Mu",
+    "gifUrl": "https://static.exercisedb.dev/media/J6Dx1Mu.gif",
+    "matchedName": "barbell close-grip bench press"
+  },
+  "back_squat": {
+    "exerciseDbId": "qXTaZnJ",
+    "gifUrl": "https://static.exercisedb.dev/media/qXTaZnJ.gif",
+    "matchedName": "barbell full squat"
+  },
+  "bulgarian_split_squat": {
+    "exerciseDbId": "qx4fgX7",
+    "gifUrl": "https://static.exercisedb.dev/media/qx4fgX7.gif",
+    "matchedName": "dumbbell single leg split squat"
+  },
+  "leg_press": {
+    "exerciseDbId": "10Z2DXU",
+    "gifUrl": "https://static.exercisedb.dev/media/10Z2DXU.gif",
+    "matchedName": "sled 45° leg press"
+  },
+  "leg_extension": {
+    "exerciseDbId": "my33uHU",
+    "gifUrl": "https://static.exercisedb.dev/media/my33uHU.gif",
+    "matchedName": "Machine Leg Extension"
+  },
+  "hip_thrust": {
+    "exerciseDbId": "f7Y9eDZ",
+    "gifUrl": "https://static.exercisedb.dev/media/f7Y9eDZ.gif",
+    "matchedName": "barbell thruster"
+  },
+  "hack_squat": {
+    "exerciseDbId": "Qa55kX1",
+    "gifUrl": "https://static.exercisedb.dev/media/Qa55kX1.gif",
+    "matchedName": "sled hack squat"
+  },
+  "romanian_deadlift": {
+    "exerciseDbId": "wQ2c4XD",
+    "gifUrl": "https://static.exercisedb.dev/media/wQ2c4XD.gif",
+    "matchedName": "barbell romanian deadlift"
+  },
+  "conventional_deadlift": {
+    "exerciseDbId": "ila4NZS",
+    "gifUrl": "https://static.exercisedb.dev/media/ila4NZS.gif",
+    "matchedName": "barbell deadlift"
+  },
+  "lying_leg_curl": {
+    "exerciseDbId": "17lJ1kr",
+    "gifUrl": "https://static.exercisedb.dev/media/17lJ1kr.gif",
+    "matchedName": "Machine Lying Leg Curl"
+  },
+  "hanging_leg_raise": {
+    "exerciseDbId": "I3tsCnC",
+    "gifUrl": "https://static.exercisedb.dev/media/I3tsCnC.gif",
+    "matchedName": "hanging leg raise"
+  },
+  "cable_crunch": {
+    "exerciseDbId": "WW95auq",
+    "gifUrl": "https://static.exercisedb.dev/media/WW95auq.gif",
+    "matchedName": "cable kneeling crunch"
+  },
+  "plank": {
+    "exerciseDbId": "VBAWRPG",
+    "gifUrl": "https://static.exercisedb.dev/media/VBAWRPG.gif",
+    "matchedName": "weighted front plank"
+  }
+}
