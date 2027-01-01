@@ -9,13 +9,13 @@ import {
 } from '@/types';
 import { calcCompletedSetsCount, calcWorkoutVolume } from '@/utils/calculations';
 
-const DEMO_USER_ID = 'user_alex_01';
+const DEMO_USER_ID = 'user_eren_01';
 
 export const SEED_USER: UserProfile = {
   id: DEMO_USER_ID,
-  name: 'Alex Chen',
-  username: 'alex_chen',
-  email: 'alex.chen@nexusgym.io',
+  name: 'Eren ',
+  username: 'erenirl',
+  email: 'erenirl@nexusgym.io',
   memberId: 'NX-2026-0482',
   membershipTier: 'Nexusgym Black',
   membershipExpiry: 'Dec 2027',
